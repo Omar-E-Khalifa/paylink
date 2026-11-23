@@ -10,6 +10,6 @@ class MoneyTest {
     void addsWithoutFloatingPointErrors() {
         Money a = new Money(new BigDecimal("0.10"));
         Money b = new Money(new BigDecimal("0.20"));
-        assertEquals(new BigDecimal("0.31"), a.add(b).amount());
+        assertEquals(new BigDecimal("0.30"), a.add(b).amount());
     }
 }
