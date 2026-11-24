@@ -1,3 +1,6 @@
+// Placeholder: keeps the pipeline's test stage meaningful. To be replaced or moved in Phase 2.
+
+
 package com.uni.paylink;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
