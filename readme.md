@@ -24,3 +24,9 @@ Open http://localhost:8080/actuator/health. You should see `{"status":"UP"}`.
 ## Run the tests
 
 `./mvnw verify` (on Windows: `.\mvnw verify`). The coverage report is in `target/site/jacoco/index.html`.
+
+## Team
+
+Omar Essam Khalifa - 20246075
+Marwan Haitham El-Sayed - 20246106
+Youssef Ibrhaim Mohamed - 20246130
