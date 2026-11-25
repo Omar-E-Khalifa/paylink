@@ -27,6 +27,6 @@ Open http://localhost:8080/actuator/health. You should see `{"status":"UP"}`.
 
 ## Team
 
-Omar Essam Khalifa - 20246075
-Marwan Haitham El-Sayed - 20246106
+Omar Essam Khalifa - 20246075\
+Marwan Haitham El-Sayed - 20246106\
 Youssef Ibrhaim Mohamed - 20246130
