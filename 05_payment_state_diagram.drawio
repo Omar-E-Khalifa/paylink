@@ -1,0 +1,184 @@
+<mxfile host="app.diagrams.net" agent="PayLink generator" version="24.0.0">
+  <diagram id="Payment_State_Diagram" name="Payment State Diagram">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1066" pageHeight="1561" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="c2" value="PayLink - Payment State Diagram" style="text;html=1;align=left;verticalAlign=middle;fontSize=20;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="520" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="Initiated" value="&lt;b&gt;Initiated&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;request accepted&lt;/font&gt;" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fontSize=13;fontColor=#1e3a8a;fillColor=#dbeafe;strokeColor=#2563eb;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="201.5" y="266" width="150" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="FundsHeld" value="&lt;b&gt;FundsHeld&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;amount + fee on hold&lt;/font&gt;" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fontSize=13;fontColor=#78350f;fillColor=#fef3c7;strokeColor=#d97706;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="176.5" y="464" width="150" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="SentToBiller" value="&lt;b&gt;SentToBiller&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;waiting for the biller&lt;/font&gt;" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fontSize=13;fontColor=#78350f;fillColor=#fef3c7;strokeColor=#d97706;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="176.5" y="674" width="150" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="Unknown" value="&lt;b&gt;Unknown&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;timeout - money stays held&lt;/font&gt;" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fontSize=13;fontColor=#4c1d95;fillColor=#ede9fe;strokeColor=#7c3aed;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="336.67" y="918" width="160" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="Completed" value="&lt;b&gt;Completed&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;money captured&lt;/font&gt;" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fontSize=13;fontColor=#14532d;fillColor=#dcfce7;strokeColor=#16a34a;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="674" y="1159" width="150" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="Failed" value="&lt;b&gt;Failed&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;biller refused&lt;/font&gt;" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fontSize=13;fontColor=#7f1d1d;fillColor=#fee2e2;strokeColor=#dc2626;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="164" y="1159" width="150" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="Rejected" value="&lt;b&gt;Rejected&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;no money moved&lt;/font&gt;" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fontSize=13;fontColor=#7f1d1d;fillColor=#fee2e2;strokeColor=#dc2626;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="406.5" y="464" width="150" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="Refunded" value="&lt;b&gt;Refunded&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;hold released&lt;/font&gt;" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fontSize=13;fontColor=#111827;fillColor=#e5e7eb;strokeColor=#4b5563;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="164" y="1371" width="150" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="START" value="" style="ellipse;html=1;fillColor=#1e3a5f;strokeColor=#1e3a5f;" vertex="1" parent="1">
+          <mxGeometry x="265.5" y="92" width="22" height="22" as="geometry"/>
+        </mxCell>
+        <mxCell id="END1" value="" style="ellipse;shape=endState;html=1;fillColor=#1e3a5f;strokeColor=#1e3a5f;" vertex="1" parent="1">
+          <mxGeometry x="466.5" y="584" width="30" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="END2" value="" style="ellipse;shape=endState;html=1;fillColor=#1e3a5f;strokeColor=#1e3a5f;" vertex="1" parent="1">
+          <mxGeometry x="734" y="1279" width="30" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="END3" value="" style="ellipse;shape=endState;html=1;fillColor=#1e3a5f;strokeColor=#1e3a5f;" vertex="1" parent="1">
+          <mxGeometry x="224" y="1491" width="30" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="N1" value="Money stays held.&lt;br&gt;Never refunded until it becomes Failed." style="shape=note;size=8;whiteSpace=wrap;html=1;fontSize=11;fontColor=#713f12;fillColor=#fef9c3;strokeColor=#a16207;align=left;verticalAlign=middle;spacingLeft=6;spacingRight=6;" vertex="1" parent="1">
+          <mxGeometry x="570" y="812" width="216" height="46" as="geometry"/>
+        </mxCell>
+        <mxCell id="N2" value="Final state. A later customer refund is a&lt;br&gt;separate Refund record (Requested -&lt;br&gt;Approved - Processed or Rejected)." style="shape=note;size=8;whiteSpace=wrap;html=1;fontSize=11;fontColor=#713f12;fillColor=#fef9c3;strokeColor=#a16207;align=left;verticalAlign=middle;spacingLeft=6;spacingRight=6;" vertex="1" parent="1">
+          <mxGeometry x="641" y="1038" width="216" height="61" as="geometry"/>
+        </mxCell>
+        <mxCell id="t0" value="" style="html=1;rounded=0;endArrow=block;endFill=1;endSize=8;strokeColor=#334155;strokeWidth=1.5;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="START" target="Initiated">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c3" value="customer confirms&lt;br&gt;(idempotency key accepted)" style="text;html=1;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;fillColor=#ffffff;spacing=0;spacingLeft=2;spacingRight=2;" vertex="1" parent="1">
+          <mxGeometry x="124.5" y="174" width="146" height="32" as="geometry"/>
+        </mxCell>
+        <mxCell id="t1" value="" style="html=1;rounded=0;endArrow=block;endFill=1;endSize=8;strokeColor=#334155;strokeWidth=1.5;exitX=0.3333;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="Initiated" target="FundsHeld">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c4" value="fraud checks and funds pass" style="text;html=1;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;fillColor=#ffffff;spacing=0;spacingLeft=2;spacingRight=2;" vertex="1" parent="1">
+          <mxGeometry x="96.5" y="386" width="149" height="18" as="geometry"/>
+        </mxCell>
+        <mxCell id="t2" value="" style="html=1;rounded=0;endArrow=block;endFill=1;endSize=8;strokeColor=#334155;strokeWidth=1.5;exitX=0.6667;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="Initiated" target="Rejected">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="301.5" y="356"/>
+              <mxPoint x="481.5" y="356"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c5" value="rule fails or balance too low" style="text;html=1;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;fillColor=#ffffff;spacing=0;spacingLeft=2;spacingRight=2;" vertex="1" parent="1">
+          <mxGeometry x="488.5" y="386" width="142" height="18" as="geometry"/>
+        </mxCell>
+        <mxCell id="t3" value="" style="html=1;rounded=0;endArrow=block;endFill=1;endSize=8;strokeColor=#334155;strokeWidth=1.5;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="FundsHeld" target="SentToBiller">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c6" value="biller call started" style="text;html=1;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;fillColor=#ffffff;spacing=0;spacingLeft=2;spacingRight=2;" vertex="1" parent="1">
+          <mxGeometry x="157.5" y="590" width="88" height="18" as="geometry"/>
+        </mxCell>
+        <mxCell id="t4" value="" style="html=1;rounded=0;endArrow=block;endFill=1;endSize=8;strokeColor=#334155;strokeWidth=1.5;exitX=0.7500;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.7500;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="SentToBiller" target="Completed">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="289" y="764"/>
+              <mxPoint x="887" y="764"/>
+              <mxPoint x="887" y="1129"/>
+              <mxPoint x="786.5" y="1129"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c7" value="biller confirms or callback&lt;br&gt;success" style="text;html=1;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;fillColor=#ffffff;spacing=0;spacingLeft=2;spacingRight=2;" vertex="1" parent="1">
+          <mxGeometry x="894" y="932" width="132" height="32" as="geometry"/>
+        </mxCell>
+        <mxCell id="t5" value="" style="html=1;rounded=0;endArrow=block;endFill=1;endSize=8;strokeColor=#334155;strokeWidth=1.5;exitX=0.2500;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.3333;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="SentToBiller" target="Failed">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c8" value="biller refuses or callback failed" style="text;html=1;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;fillColor=#ffffff;spacing=0;spacingLeft=2;spacingRight=2;" vertex="1" parent="1">
+          <mxGeometry x="52" y="939" width="156" height="18" as="geometry"/>
+        </mxCell>
+        <mxCell id="t6" value="" style="html=1;rounded=0;endArrow=block;endFill=1;endSize=8;strokeColor=#334155;strokeWidth=1.5;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.3333;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="SentToBiller" target="Unknown">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="251.5" y="782"/>
+              <mxPoint x="390" y="782"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c9" value="timeout after 10 s" style="text;html=1;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;fillColor=#ffffff;spacing=0;spacingLeft=2;spacingRight=2;" vertex="1" parent="1">
+          <mxGeometry x="397" y="826" width="93" height="18" as="geometry"/>
+        </mxCell>
+        <mxCell id="t7" value="" style="html=1;rounded=0;endArrow=block;endFill=1;endSize=8;strokeColor=#334155;strokeWidth=1.5;exitX=0.6667;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.2500;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="Unknown" target="Completed">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="443.33" y="1008"/>
+              <mxPoint x="560" y="1008"/>
+              <mxPoint x="560" y="1129"/>
+              <mxPoint x="711.5" y="1129"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c10" value="biller or settlement confirms&lt;br&gt;receipt" style="text;html=1;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;fillColor=#ffffff;spacing=0;spacingLeft=2;spacingRight=2;" vertex="1" parent="1">
+          <mxGeometry x="411" y="1052.5" width="143" height="32" as="geometry"/>
+        </mxCell>
+        <mxCell id="t8" value="" style="html=1;rounded=0;endArrow=block;endFill=1;endSize=8;strokeColor=#334155;strokeWidth=1.5;exitX=0.3333;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.6667;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="Unknown" target="Failed">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="390" y="1129"/>
+              <mxPoint x="264" y="1129"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c11" value="biller confirms not received" style="text;html=1;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;fillColor=#ffffff;spacing=0;spacingLeft=2;spacingRight=2;" vertex="1" parent="1">
+          <mxGeometry x="245" y="1059.5" width="139" height="18" as="geometry"/>
+        </mxCell>
+        <mxCell id="t9" value="" style="html=1;rounded=0;endArrow=block;endFill=1;endSize=8;strokeColor=#334155;strokeWidth=1.5;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="Failed" target="Refunded">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c12" value="hold released, total returned&lt;br&gt;once" style="text;html=1;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;fillColor=#ffffff;spacing=0;spacingLeft=2;spacingRight=2;" vertex="1" parent="1">
+          <mxGeometry x="88" y="1279" width="145" height="32" as="geometry"/>
+        </mxCell>
+        <mxCell id="t10" value="" style="html=1;rounded=0;endArrow=block;endFill=1;endSize=8;strokeColor=#334155;strokeWidth=1.5;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="Rejected" target="END1">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t11" value="" style="html=1;rounded=0;endArrow=block;endFill=1;endSize=8;strokeColor=#334155;strokeWidth=1.5;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="Completed" target="END2">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t12" value="" style="html=1;rounded=0;endArrow=block;endFill=1;endSize=8;strokeColor=#334155;strokeWidth=1.5;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="Refunded" target="END3">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nN1" value="" style="html=1;endArrow=none;dashed=1;dashPattern=4 4;strokeColor=#a16207;strokeWidth=1;rounded=0;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.6667;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="N1" target="Unknown">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="678" y="888"/>
+              <mxPoint x="443.33" y="888"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nN2" value="" style="html=1;endArrow=none;dashed=1;dashPattern=4 4;strokeColor=#a16207;strokeWidth=1;rounded=0;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="N2" target="Completed">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="loop" value="" style="html=1;rounded=0;endArrow=block;endFill=1;endSize=8;strokeColor=#334155;strokeWidth=1.5;exitX=1;exitY=0.3;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1;entryY=0.7;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="Unknown" target="Unknown">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="532.67" y="936"/>
+              <mxPoint x="532.67" y="960"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c13" value="re-query at 1, 5, 15 min (no&lt;br&gt;answer)" style="text;html=1;fontSize=11;fontColor=#1f2937;align=left;verticalAlign=middle;fillColor=#ffffff;spacing=0;spacingLeft=2;spacingRight=2;" vertex="1" parent="1">
+          <mxGeometry x="540.67" y="932" width="141" height="32" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
