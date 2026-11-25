@@ -1,1 +1,26 @@
-# paylink
+# PayLink
+
+Bill-payment and wallet backend for the Software Engineering year-work project.
+
+**Stack:** Java 17, Spring Boot, Maven, PostgreSQL, Docker, GitHub Actions.
+
+## Run it
+
+Requirement: Docker Desktop. Java and Maven are not needed.
+
+```
+git clone https://github.com/Omar-E-Khalifa/paylink.git
+cd paylink
+docker compose up --build
+```
+
+Open http://localhost:8080/actuator/health. You should see `{"status":"UP"}`.
+
+## Stop it
+
+- `docker compose down` stops everything and keeps the database data.
+- `docker compose down -v` also **deletes the database data**.
+
+## Run the tests
+
+`./mvnw verify` (on Windows: `.\mvnw verify`). The coverage report is in `target/site/jacoco/index.html`.

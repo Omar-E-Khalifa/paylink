@@ -1,0 +1,30 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-paylink}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-paylink}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-paylink_dev}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-paylink}
+      POSTGRES_USER: ${POSTGRES_USER:-paylink}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-paylink_dev}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-paylink}"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  pg-data:
+
+# Phase 2: add the mock billers (ElectroCo, AquaCo, TopUpNet) here, each with its own Dockerfile
