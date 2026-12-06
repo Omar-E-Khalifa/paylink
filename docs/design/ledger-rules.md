@@ -1,0 +1,75 @@
+# Ledger Rules (Sprint 0, Member 1)
+
+These rules are the contract between the wallet module and everyone else. A test should exist for each rule (see section 6).
+
+## 1. Basic rules
+
+- **L1** Every change of money is one new `ledger_entries` row. There is no `setBalance` and no balance column to update.
+- **L2** Ledger rows are never updated or deleted. A mistake is corrected by a new compensating entry (US-26, A-16).
+- **L3** `amount` is always positive. The entry type gives the direction (table in the domain design).
+- **L4** Balances are computed from the ledger: `available = SUM(availableDelta)`, `held = SUM(heldDelta)`.
+- **L5** Every entry has `reason` (why), `created_at` (when) and `created_by` (who). Payment-related entries also have `payment_id`; refund-related ones have `refund_id`.
+- **L6** `available >= 0` and `held >= 0` after every entry, always.
+- **L7** The ledger entry and the audit record are written in the same transaction as the payment state change they belong to.
+
+## 2. Operations
+
+| Operation | Preconditions | Entry | After |
+|---|---|---|---|
+| topUp(amount) | amount > 0 | TOP_UP | available += amount |
+| hold(payment, amount) | amount > 0, available >= amount, no hold yet for this payment | HOLD | available -= amount, held += amount |
+| capture(payment) | hold exists, not released, not captured | CAPTURE (amount of the hold) | held -= amount |
+| release(payment) | hold exists, not captured, not released | RELEASE (amount of the hold) | available += amount, held -= amount |
+
+Failed top-up (US-04): no entry is written, balance unchanged.
+
+## 3. Idempotency per payment
+
+A payment has at most one HOLD, and then at most one of CAPTURE or RELEASE.
+
+| Call | State of the payment's hold | Result |
+|---|---|---|
+| hold, same wallet and amount | already held | no-op (no new entry, no error) |
+| hold, other wallet or amount | already held | `InvalidHoldStateException` |
+| capture | held | CAPTURE entry |
+| capture | already captured | no-op |
+| capture | released | `InvalidHoldStateException` |
+| capture | no hold | `HoldNotFoundException` |
+| release | held | RELEASE entry |
+| release | already released | no-op (US-12: "money is returned once only") |
+| release | captured | `InvalidHoldStateException` |
+| release | no hold | `HoldNotFoundException` |
+
+An **Unknown** payment keeps its hold. Neither capture nor release is called until the payment is Completed or Failed (A-11). This rule belongs to the payment module (Member 2), but the wallet must not offer a shortcut that does it automatically.
+
+## 4. Database support (Member 3 writes the migration, Member 1 specifies it)
+
+```sql
+-- at most one HOLD per payment
+CREATE UNIQUE INDEX ux_ledger_hold    ON ledger_entries (payment_id) WHERE entry_type = 'HOLD';
+-- at most one of CAPTURE / RELEASE per payment
+CREATE UNIQUE INDEX ux_ledger_settle  ON ledger_entries (payment_id) WHERE entry_type IN ('CAPTURE', 'RELEASE');
+-- never negative
+ALTER TABLE ledger_entries ADD CONSTRAINT ck_ledger_nonneg CHECK (available_after >= 0 AND held_after >= 0);
+CREATE INDEX ix_ledger_wallet ON ledger_entries (wallet_id, created_at);
+```
+
+## 5. Concurrency
+
+- Each service method is `@Transactional` and starts by locking the wallet row (`PESSIMISTIC_WRITE`).
+- `capture` and `release` find the wallet through the HOLD entry of the payment, then lock that wallet.
+- Lock only one wallet per transaction in Sprint 1. When Sprint 2 credits the agent wallet and the PayLink wallet on capture, lock wallets in ascending id order to avoid deadlocks.
+
+## 6. Test map
+
+| Rule | Test | Where / when |
+|---|---|---|
+| Type table (L3, L4) | `LedgerEntryTypeTest` | runs now |
+| hold moves available to held | `WalletServiceTddSkeletonTest.holdMovesAmountFromAvailableToHeld` | skeleton now, Sprint 1 |
+| release restores once | `...releaseReturnsTheWholeHoldToAvailable` | skeleton now, Sprint 1 |
+| no negative (L6) | `...holdAboveAvailableIsRejectedAndNothingChanges` | skeleton now, Sprint 1 |
+| top-up creates entry | Sprint 1 |  |
+| capture finalizes hold | Sprint 1 |  |
+| repeated hold/capture/release (section 3) | Sprint 1 |  |
+| two parallel payments, balance covers one | Sprint 2 integration test, parallel threads |  |
+| every movement has an audit record (L5, L7) | Sprint 3 |  |

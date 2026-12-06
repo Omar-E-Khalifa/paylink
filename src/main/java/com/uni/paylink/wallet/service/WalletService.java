@@ -1,0 +1,76 @@
+package com.uni.paylink.wallet.service;
+
+import com.uni.paylink.Money;
+import com.uni.paylink.wallet.dto.LedgerEntryView;
+import com.uni.paylink.wallet.dto.WalletBalance;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Contract of the wallet module. Member 2's payment code depends on this interface only.
+ *
+ * <p>Rules for every implementation (details in docs/design/ledger-rules.md):
+ * <ul>
+ *   <li>Each method runs in one database transaction and locks the wallet row first.</li>
+ *   <li>Every balance change is a ledger entry. There is no setBalance.</li>
+ *   <li>Available and held balances never go below zero.</li>
+ *   <li>hold, capture and release are idempotent per paymentId: repeating one with the same
+ *       arguments changes nothing and does not throw.</li>
+ * </ul>
+ */
+public interface WalletService {
+
+    /**
+     * Creates the single EGP wallet of a user, with balance 0.00. Called at registration (US-01).
+     * If the user already has a wallet, returns its id.
+     *
+     * @return the wallet id
+     */
+    UUID createWallet(UUID userId);
+
+    /**
+     * Adds money after a confirmed top-up (US-04). Writes a TOP_UP entry.
+     *
+     * @param amount must be positive
+     * @param reason why the money was added, e.g. "Card top-up" (stored in the ledger)
+     */
+    void topUp(UUID walletId, Money amount, String reason);
+
+    /**
+     * Reserves the payment total (bill amount + fee) before the biller is called.
+     * Moves amount from available to held and writes a HOLD entry linked to paymentId.
+     *
+     * @param amount must be positive
+     * @throws InsufficientFundsException if available is less than amount (nothing changes)
+     * @throws InvalidHoldStateException if paymentId already has a hold on another wallet
+     *         or with another amount
+     */
+    void hold(UUID walletId, UUID paymentId, Money amount);
+
+    /**
+     * Makes the hold a final charge after the biller confirmed. Writes a CAPTURE entry.
+     * The wallet and amount come from the hold of paymentId.
+     *
+     * @throws HoldNotFoundException if the payment has no hold
+     * @throws InvalidHoldStateException if the hold was already released
+     */
+    void capture(UUID paymentId);
+
+    /**
+     * Returns the whole hold to available after the payment failed (A-06).
+     * Writes a RELEASE entry. Never called for an Unknown payment.
+     *
+     * @throws HoldNotFoundException if the payment has no hold
+     * @throws InvalidHoldStateException if the hold was already captured
+     */
+    void release(UUID paymentId);
+
+    /** Available and held balance, both computed from the ledger (US-02). */
+    WalletBalance getBalance(UUID walletId);
+
+    /** Shortcut for getBalance(walletId).available(). */
+    Money getAvailableBalance(UUID walletId);
+
+    /** Ledger entries of the wallet, newest first (US-03). Ownership is checked by the controller. */
+    List<LedgerEntryView> getTransactionHistory(UUID walletId);
+}
