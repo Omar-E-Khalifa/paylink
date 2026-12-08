@@ -49,4 +49,17 @@ class MoneyTest {
     void rejectsNullAmount() {
         assertThrows(NullPointerException.class, () -> new Money(null));
     }
+
+    @Test
+    void percentageRoundsHalfUpOnce() {
+        // 33.33 * 1.5% = 0.49995 -> 0.50
+        assertEquals(new Money(new BigDecimal("0.50")), new Money(new BigDecimal("33.33")).percentage(new BigDecimal("1.5")));
+        // 40% of a 2.50 fee is the 1.00 agent commission
+        assertEquals(new Money(new BigDecimal("1.00")), new Money(new BigDecimal("2.50")).percentage(new BigDecimal("40")));
+    }
+
+    @Test
+    void multiplyKeepsTwoDecimals() {
+        assertEquals(new BigDecimal("7.50"), new Money(new BigDecimal("2.50")).multiply(new BigDecimal("3")).amount());
+    }
 }

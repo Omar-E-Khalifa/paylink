@@ -17,7 +17,7 @@ These rules are the contract between the wallet module and everyone else. A test
 
 | Operation | Preconditions | Entry | After |
 |---|---|---|---|
-| topUp(amount) | amount > 0 | TOP_UP | available += amount |
+| topUp(amount, reference) | amount > 0, reference not used before in this wallet | TOP_UP | available += amount |
 | hold(payment, amount) | amount > 0, available >= amount, no hold yet for this payment | HOLD | available -= amount, held += amount |
 | capture(payment) | hold exists, not released, not captured | CAPTURE (amount of the hold) | held -= amount |
 | release(payment) | hold exists, not captured, not released | RELEASE (amount of the hold) | available += amount, held -= amount |
@@ -41,11 +41,16 @@ A payment has at most one HOLD, and then at most one of CAPTURE or RELEASE.
 | release | captured | `InvalidHoldStateException` |
 | release | no hold | `HoldNotFoundException` |
 
+Top-up: the same `reference` with the same wallet and amount is a no-op (a retried confirmation credits once); the same reference with another wallet or amount throws `TopUpConflictException`.
+
 An **Unknown** payment keeps its hold. Neither capture nor release is called until the payment is Completed or Failed (A-11). This rule belongs to the payment module (Member 2), but the wallet must not offer a shortcut that does it automatically.
 
 ## 4. Database support (Member 3 writes the migration, Member 1 specifies it)
 
 ```sql
+-- a top-up reference can credit only once
+ALTER TABLE ledger_entries ADD COLUMN reference varchar(100);
+CREATE UNIQUE INDEX ux_ledger_topup_ref ON ledger_entries (wallet_id, reference) WHERE entry_type = 'TOP_UP';
 -- at most one HOLD per payment
 CREATE UNIQUE INDEX ux_ledger_hold    ON ledger_entries (payment_id) WHERE entry_type = 'HOLD';
 -- at most one of CAPTURE / RELEASE per payment
@@ -69,7 +74,7 @@ CREATE INDEX ix_ledger_wallet ON ledger_entries (wallet_id, created_at);
 | hold moves available to held | `WalletServiceTddSkeletonTest.holdMovesAmountFromAvailableToHeld` | skeleton now, Sprint 1 |
 | release restores once | `...releaseReturnsTheWholeHoldToAvailable` | skeleton now, Sprint 1 |
 | no negative (L6) | `...holdAboveAvailableIsRejectedAndNothingChanges` | skeleton now, Sprint 1 |
-| top-up creates entry | Sprint 1 |  |
+| top-up creates entry; same reference twice credits once | Sprint 1 |  |
 | capture finalizes hold | Sprint 1 |  |
 | repeated hold/capture/release (section 3) | Sprint 1 |  |
 | two parallel payments, balance covers one | Sprint 2 integration test, parallel threads |  |

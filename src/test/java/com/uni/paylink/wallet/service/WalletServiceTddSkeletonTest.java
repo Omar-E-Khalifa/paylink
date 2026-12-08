@@ -30,7 +30,7 @@ class WalletServiceTddSkeletonTest {
 
     private UUID walletWith(String balance) {
         UUID walletId = walletService.createWallet(UUID.randomUUID());
-        walletService.topUp(walletId, egp(balance), "test setup");
+        walletService.topUp(walletId, egp(balance), UUID.randomUUID().toString(), "test setup");
         return walletId;
     }
 

@@ -1,5 +1,5 @@
 // Shared money value object. Always exact decimal, always 2 decimal places (NFR-02).
-// Sprint 0 (Member 1): added ZERO, subtract, negate and comparison helpers needed by the wallet.
+// Sprint 0 (Member 1): added ZERO, subtract, negate, multiply, percentage and comparison helpers needed by the wallet.
 
 package com.uni.paylink;
 
@@ -21,6 +21,16 @@ public record Money(BigDecimal amount) implements Comparable<Money> {
 
     public Money subtract(Money other) {
         return new Money(amount.subtract(other.amount));
+    }
+
+    /** Multiplies by a factor and rounds once, HALF_UP, to 2 decimals. */
+    public Money multiply(BigDecimal factor) {
+        return new Money(amount.multiply(factor));
+    }
+
+    /** percent = 1.5 means 1.5%. Rounds once, HALF_UP, to 2 decimals (A-09, 40% commission). */
+    public Money percentage(BigDecimal percent) {
+        return multiply(percent.movePointLeft(2));
     }
 
     public Money negate() {

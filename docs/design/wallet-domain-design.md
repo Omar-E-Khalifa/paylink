@@ -24,7 +24,8 @@ User 1 ---- 1 Wallet 1 ---- 0..* LedgerEntry
 
 1. `ledger_entries.available_after NUMERIC(19,2)` and `held_after NUMERIC(19,2)`, with `CHECK (available_after >= 0 AND held_after >= 0)`. They are written in the same transaction as the entry. This gives the database itself a last line of defence against a negative balance, and each row shows the balance after it.
 2. `ledger_entries.created_by uuid` (who). The audit rule needs who/when/why (US-26): when = `created_at`, why = `reason`, who = `created_by`. Alternative: only an `audit_log` row per entry. I prefer the column because the ledger is then self-explaining.
-3. Unique partial indexes on `ledger_entries` (see ledger rules, section 4) to make hold/capture/release idempotent in the database.
+3. `ledger_entries.reference varchar` (top-up idempotency key, null for other types) with a unique index on `(wallet_id, reference)`.
+4. Unique partial indexes on `ledger_entries` (see ledger rules, section 4) to make hold/capture/release idempotent in the database.
 
 ## 3. Balances
 
@@ -56,7 +57,8 @@ Code: `wallet/service/WalletService.java`. Summary:
 | Method | Purpose |
 |---|---|
 | `UUID createWallet(UUID userId)` | Registration. Returns existing wallet if there is one. |
-| `void topUp(walletId, Money, reason)` | TOP_UP entry. |
+| `UUID getWalletId(UUID userId)` | Lets controllers use the logged-in user instead of a client-sent wallet id. |
+| `void topUp(walletId, Money, reference, reason)` | TOP_UP entry. Idempotent per `reference`. |
 | `void hold(walletId, paymentId, Money)` | HOLD entry. Throws `InsufficientFundsException`. |
 | `void capture(paymentId)` | CAPTURE entry. Wallet and amount come from the hold. |
 | `void release(paymentId)` | RELEASE entry. |
@@ -76,7 +78,7 @@ Not in the Sprint 1 interface, added in Sprint 2 when needed: `refund(paymentId,
 
 ### Errors
 
-`WalletNotFoundException`, `InsufficientFundsException`, `HoldNotFoundException`, `InvalidHoldStateException`, all extending `WalletException` (unchecked). Member 2 maps `InsufficientFundsException` to the payment state **Rejected** (US-10); the other three are bugs or conflicts, not business outcomes.
+`WalletNotFoundException`, `InsufficientFundsException`, `HoldNotFoundException`, `InvalidHoldStateException`, `TopUpConflictException`, all extending `WalletException` (unchecked). Member 2 maps `InsufficientFundsException` to the payment state **Rejected** (US-10); the other three are bugs or conflicts, not business outcomes.
 
 ## 5. How the balance can never be negative
 
@@ -98,4 +100,5 @@ Other guards: amounts must be positive; there is no update or delete on `ledger_
 | 4 | Can a commission reversal (A-07) push an agent below zero? | The reversal must be allowed to fail visibly or be limited to available; needs a TA answer (A-07 is "Confirm"). Sprint 2. |
 | 5 | `created_by` and `available_after` / `held_after` columns | Yes, see section 2. |
 | 7 | Money-conservation of the other Sprint 2 flows | On capture the fee flow is FEE_INCOME (+fee) and COMMISSION_PAYOUT (-commission) on the PayLink wallet, plus COMMISSION_CREDIT (+commission) on the agent wallet (rule L8). Still open: the counterpart entries of COMMISSION_REVERSAL (A-07) and REFUND_CREDIT (A-14, PayLink pays the customer back), because today they also add or remove money on one wallet only. Decide with the TA answers before Sprint 2. |
+| 8 | Who may read a history | Customer: `/wallets/me/transactions` (wallet taken from the logged-in user). Support/Admin/Auditor: separate endpoint with a role check. The service has no ownership check, because no client-sent wallet id exists on the customer path. |
 | 6 | Package of `Money` | Stay in `com.uni.paylink` for now; moving it to `common` later is one refactor, but only do it when nobody has open branches. |

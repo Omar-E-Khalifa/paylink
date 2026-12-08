@@ -14,8 +14,8 @@ import java.util.UUID;
  *   <li>Each method runs in one database transaction and locks the wallet row first.</li>
  *   <li>Every balance change is a ledger entry. There is no setBalance.</li>
  *   <li>Available and held balances never go below zero.</li>
- *   <li>hold, capture and release are idempotent per paymentId: repeating one with the same
- *       arguments changes nothing and does not throw.</li>
+ *   <li>hold, capture and release are idempotent per paymentId, and topUp per reference:
+ *       repeating one with the same arguments changes nothing and does not throw.</li>
  * </ul>
  */
 public interface WalletService {
@@ -28,13 +28,19 @@ public interface WalletService {
      */
     UUID createWallet(UUID userId);
 
+    /** The wallet id of a user. Controllers use it with the logged-in user, never with a client-sent id. */
+    UUID getWalletId(UUID userId);
+
     /**
      * Adds money after a confirmed top-up (US-04). Writes a TOP_UP entry.
+     * A retried top-up with the same reference credits only once.
      *
      * @param amount must be positive
+     * @param reference unique id of the top-up from the card or agent step (idempotency key)
      * @param reason why the money was added, e.g. "Card top-up" (stored in the ledger)
+     * @throws TopUpConflictException if the reference was already used for another wallet or amount
      */
-    void topUp(UUID walletId, Money amount, String reason);
+    void topUp(UUID walletId, Money amount, String reference, String reason);
 
     /**
      * Reserves the payment total (bill amount + fee) before the biller is called.
@@ -71,6 +77,11 @@ public interface WalletService {
     /** Shortcut for getBalance(walletId).available(). */
     Money getAvailableBalance(UUID walletId);
 
-    /** Ledger entries of the wallet, newest first (US-03). Ownership is checked by the controller. */
+    /**
+     * Ledger entries of the wallet, newest first (US-03).
+     * No ownership check here: the customer endpoint is /wallets/me/transactions and gets the
+     * wallet from {@link #getWalletId(UUID)} with the logged-in user, so there is no client-sent
+     * wallet id to check. Support uses a separate endpoint protected by its role.
+     */
     List<LedgerEntryView> getTransactionHistory(UUID walletId);
 }
