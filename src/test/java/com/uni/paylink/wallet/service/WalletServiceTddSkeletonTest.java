@@ -24,13 +24,15 @@ class WalletServiceTddSkeletonTest {
     // Sprint 1: replace with the real implementation (e.g. @SpringBootTest + @Autowired).
     private WalletService walletService;
 
+    private final UUID actor = UUID.randomUUID();
+
     private static Money egp(String value) {
         return new Money(new BigDecimal(value));
     }
 
     private UUID walletWith(String balance) {
         UUID walletId = walletService.createWallet(UUID.randomUUID());
-        walletService.topUp(walletId, egp(balance), UUID.randomUUID().toString(), "test setup");
+        walletService.topUp(walletId, egp(balance), UUID.randomUUID().toString(), "test setup", actor);
         return walletId;
     }
 
@@ -40,7 +42,7 @@ class WalletServiceTddSkeletonTest {
         UUID walletId = walletWith("1000.00");
 
         // When 352.50 is held for a payment
-        walletService.hold(walletId, UUID.randomUUID(), egp("352.50"));
+        walletService.hold(walletId, UUID.randomUUID(), egp("352.50"), actor);
 
         // Then available is 647.50 and held is 352.50
         WalletBalance balance = walletService.getBalance(walletId);
@@ -53,11 +55,11 @@ class WalletServiceTddSkeletonTest {
         // Given a wallet with 1000.00 and a 352.50 hold
         UUID walletId = walletWith("1000.00");
         UUID paymentId = UUID.randomUUID();
-        walletService.hold(walletId, paymentId, egp("352.50"));
+        walletService.hold(walletId, paymentId, egp("352.50"), actor);
 
         // When the hold is released, even if release runs twice
-        walletService.release(paymentId);
-        walletService.release(paymentId);
+        walletService.release(paymentId, actor);
+        walletService.release(paymentId, actor);
 
         // Then the money is back once only
         WalletBalance balance = walletService.getBalance(walletId);
@@ -73,7 +75,7 @@ class WalletServiceTddSkeletonTest {
         // When 100.01 is held
         // Then the hold is rejected and the balance is unchanged (never negative)
         assertThrows(InsufficientFundsException.class,
-                () -> walletService.hold(walletId, UUID.randomUUID(), egp("100.01")));
+                () -> walletService.hold(walletId, UUID.randomUUID(), egp("100.01"), actor));
         WalletBalance balance = walletService.getBalance(walletId);
         assertEquals(egp("100.00"), balance.available());
         assertEquals(egp("0.00"), balance.held());

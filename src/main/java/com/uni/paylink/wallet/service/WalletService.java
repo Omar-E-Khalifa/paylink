@@ -13,12 +13,19 @@ import java.util.UUID;
  * <ul>
  *   <li>Each method runs in one database transaction and locks the wallet row first.</li>
  *   <li>Every balance change is a ledger entry. There is no setBalance.</li>
+ *   <li>Every ledger entry records who caused it (actorId, ledger_entries.created_by is NOT NULL).</li>
  *   <li>Available and held balances never go below zero.</li>
  *   <li>hold, capture and release are idempotent per paymentId, and topUp per reference:
  *       repeating one with the same arguments changes nothing and does not throw.</li>
  * </ul>
  */
 public interface WalletService {
+
+    /**
+     * Fixed id of the SYSTEM user (seeded in V2, also owner of the PayLink income wallet).
+     * Use it as actorId when nobody is logged in: biller callbacks, re-query jobs, RabbitMQ consumers.
+     */
+    UUID SYSTEM_ACTOR_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     /**
      * Creates the single EGP wallet of a user, with balance 0.00. Called at registration (US-01).
@@ -38,20 +45,22 @@ public interface WalletService {
      * @param amount must be positive
      * @param reference unique id of the top-up from the card or agent step (idempotency key)
      * @param reason why the money was added, e.g. "Card top-up" (stored in the ledger)
+     * @param actorId the user who caused it (stored in created_by)
      * @throws TopUpConflictException if the reference was already used for another wallet or amount
      */
-    void topUp(UUID walletId, Money amount, String reference, String reason);
+    void topUp(UUID walletId, Money amount, String reference, String reason, UUID actorId);
 
     /**
      * Reserves the payment total (bill amount + fee) before the biller is called.
      * Moves amount from available to held and writes a HOLD entry linked to paymentId.
      *
      * @param amount must be positive
+     * @param actorId the user who caused it (stored in created_by)
      * @throws InsufficientFundsException if available is less than amount (nothing changes)
      * @throws InvalidHoldStateException if paymentId already has a hold on another wallet
      *         or with another amount
      */
-    void hold(UUID walletId, UUID paymentId, Money amount);
+    void hold(UUID walletId, UUID paymentId, Money amount, UUID actorId);
 
     /**
      * Makes the hold a final charge after the biller confirmed. Writes a CAPTURE entry.
@@ -60,7 +69,7 @@ public interface WalletService {
      * @throws HoldNotFoundException if the payment has no hold
      * @throws InvalidHoldStateException if the hold was already released
      */
-    void capture(UUID paymentId);
+    void capture(UUID paymentId, UUID actorId);
 
     /**
      * Returns the whole hold to available after the payment failed (A-06).
@@ -69,7 +78,7 @@ public interface WalletService {
      * @throws HoldNotFoundException if the payment has no hold
      * @throws InvalidHoldStateException if the hold was already captured
      */
-    void release(UUID paymentId);
+    void release(UUID paymentId, UUID actorId);
 
     /** Available and held balance, both computed from the ledger (US-02). */
     WalletBalance getBalance(UUID walletId);

@@ -20,12 +20,15 @@ User 1 ---- 1 Wallet 1 ---- 0..* LedgerEntry
 | LedgerEntry | `id`, `wallet_id`, `payment_id` (nullable), `refund_id` (nullable), `entry_type`, `amount`, `reason`, `created_at` | Append-only. `amount` is always positive; the type decides the sign. |
 | Money | `BigDecimal`, scale 2, HALF_UP | Existing `com.uni.paylink.Money`. Column type `NUMERIC(19,2)`. No `double` anywhere (NFR-02). |
 
-### Proposed ER additions **[AGREE with Member 3, migrations]**
+### What V1 already has, and what V2 must change
 
-1. `ledger_entries.available_after NUMERIC(19,2)` and `held_after NUMERIC(19,2)`, with `CHECK (available_after >= 0 AND held_after >= 0)`. They are written in the same transaction as the entry. This gives the database itself a last line of defence against a negative balance, and each row shows the balance after it.
-2. `ledger_entries.created_by uuid` (who). The audit rule needs who/when/why (US-26): when = `created_at`, why = `reason`, who = `created_by`. Alternative: only an `audit_log` row per entry. I prefer the column because the ledger is then self-explaining.
-3. `ledger_entries.reference varchar` (top-up idempotency key, null for other types) with a unique index on `(wallet_id, reference)`.
-4. Unique partial indexes on `ledger_entries` (see ledger rules, section 4) to make hold/capture/release idempotent in the database.
+V1 is applied and frozen. Checked against the team's V1: `ledger_entries` already has `reference TEXT`, `available_after` / `held_after` with `CHECK (>= 0)`, `created_by uuid NOT NULL` (FK users), `ux_ledger_one_hold`, `ux_ledger_one_settlement` and the `(wallet_id, created_at)` index. No new ledger columns are needed. V2 changes only:
+
+1. `ux_ledger_reference` is UNIQUE on `reference` alone (global). Replace it with `UNIQUE (wallet_id, reference) WHERE entry_type = 'TOP_UP'`, same mistake as the global idempotency key.
+2. `wallets.user_type` allows only CUSTOMER and AGENT. Add `'SYSTEM'` to the CHECK and seed one SYSTEM user and its wallet with the fixed id `00000000-0000-0000-0000-000000000001` (= `WalletService.SYSTEM_ACTOR_ID`). Without it the PayLink income wallet (FEE_INCOME, COMMISSION_PAYOUT) and `created_by` of automatic entries are impossible.
+3. `payments.retry_of uuid` (owned by Member 2), see the retry rule in ledger-rules section 3.
+
+Because `created_by` is NOT NULL, every money operation of `WalletService` takes an `actorId`. Automatic work (callbacks, re-query jobs, consumers) passes `WalletService.SYSTEM_ACTOR_ID`.
 
 ## 3. Balances
 
@@ -58,10 +61,10 @@ Code: `wallet/service/WalletService.java`. Summary:
 |---|---|
 | `UUID createWallet(UUID userId)` | Registration. Returns existing wallet if there is one. |
 | `UUID getWalletId(UUID userId)` | Lets controllers use the logged-in user instead of a client-sent wallet id. |
-| `void topUp(walletId, Money, reference, reason)` | TOP_UP entry. Idempotent per `reference`. |
-| `void hold(walletId, paymentId, Money)` | HOLD entry. Throws `InsufficientFundsException`. |
-| `void capture(paymentId)` | CAPTURE entry. Wallet and amount come from the hold. |
-| `void release(paymentId)` | RELEASE entry. |
+| `void topUp(walletId, Money, reference, reason, actorId)` | TOP_UP entry. Idempotent per `reference`. |
+| `void hold(walletId, paymentId, Money, actorId)` | HOLD entry. Throws `InsufficientFundsException`. |
+| `void capture(paymentId, actorId)` | CAPTURE entry. Wallet and amount come from the hold. |
+| `void release(paymentId, actorId)` | RELEASE entry. |
 | `WalletBalance getBalance(walletId)` | available + held. |
 | `Money getAvailableBalance(walletId)` | shortcut. |
 | `List<LedgerEntryView> getTransactionHistory(walletId)` | newest first. |
@@ -96,9 +99,9 @@ Other guards: amounts must be positive; there is no update or delete on `ledger_
 |---|---|---|
 | 1 | Money type in contracts | `Money`, not `BigDecimal`. |
 | 2 | Id type | `UUID` everywhere (as in the ER diagram). |
-| 3 | PayLink income | One wallet owned by a system user, created at startup. Fee goes there on capture (US-10). |
+| 3 | PayLink income | One wallet owned by the SYSTEM user, seeded in V2 with a fixed id (V1 only allows CUSTOMER/AGENT). Fee goes there on capture (US-10). **Agreed.** |
 | 4 | Can a commission reversal (A-07) push an agent below zero? | The reversal must be allowed to fail visibly or be limited to available; needs a TA answer (A-07 is "Confirm"). Sprint 2. |
-| 5 | `created_by` and `available_after` / `held_after` columns | Yes, see section 2. |
+| 5 | `created_by`, `available_after` / `held_after`, `reference` | Already in V1. Nothing to add. |
 | 7 | Money-conservation of the other Sprint 2 flows | On capture the fee flow is FEE_INCOME (+fee) and COMMISSION_PAYOUT (-commission) on the PayLink wallet, plus COMMISSION_CREDIT (+commission) on the agent wallet (rule L8). Still open: the counterpart entries of COMMISSION_REVERSAL (A-07) and REFUND_CREDIT (A-14, PayLink pays the customer back), because today they also add or remove money on one wallet only. Decide with the TA answers before Sprint 2. |
 | 8 | Who may read a history | Customer: `/wallets/me/transactions` (wallet taken from the logged-in user). Support/Admin/Auditor: separate endpoint with a role check. The service has no ownership check, because no client-sent wallet id exists on the customer path. |
 | 6 | Package of `Money` | Stay in `com.uni.paylink` for now; moving it to `common` later is one refactor, but only do it when nobody has open branches. |

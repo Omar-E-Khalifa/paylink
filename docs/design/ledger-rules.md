@@ -8,7 +8,7 @@ These rules are the contract between the wallet module and everyone else. A test
 - **L2** Ledger rows are never updated or deleted. A mistake is corrected by a new compensating entry (US-26, A-16).
 - **L3** `amount` is always positive. The entry type gives the direction (table in the domain design).
 - **L4** Balances are computed from the ledger: `available = SUM(availableDelta)`, `held = SUM(heldDelta)`.
-- **L5** Every entry has `reason` (why), `created_at` (when) and `created_by` (who). Payment-related entries also have `payment_id`; refund-related ones have `refund_id`.
+- **L5** Every entry has `reason` (why), `created_at` (when) and `created_by` (who; the `actorId` passed to the service, SYSTEM for automatic work). Payment-related entries also have `payment_id`; refund-related ones have `refund_id`.
 - **L6** `available >= 0` and `held >= 0` after every entry, always.
 - **L7** The ledger entry and the audit record are written in the same transaction as the payment state change they belong to.
 - **L8** No money is created or destroyed inside PayLink. For every business operation, the changes of all wallets add up to what really entered or left the system. Example: capturing a 352.50 payment removes 352.50 from the customer, 350.00 leaves for the biller, and the wallets gain exactly the 2.50 fee (FEE_INCOME +2.50, COMMISSION_PAYOUT -1.00, COMMISSION_CREDIT +1.00).
@@ -41,23 +41,21 @@ A payment has at most one HOLD, and then at most one of CAPTURE or RELEASE.
 | release | captured | `InvalidHoldStateException` |
 | release | no hold | `HoldNotFoundException` |
 
+**Retry after Unknown (rule from section 3 applied):** a payment can be held only once, so a customer retry after Unknown is a **new payment** with a new idempotency key and `retry_of` pointing to the old one (Member 2, V2). The old payment keeps its hold until it is resolved, so while it is Unknown the customer needs enough available balance for the new hold as well.
+
 Top-up: the same `reference` with the same wallet and amount is a no-op (a retried confirmation credits once); the same reference with another wallet or amount throws `TopUpConflictException`.
 
 An **Unknown** payment keeps its hold. Neither capture nor release is called until the payment is Completed or Failed (A-11). This rule belongs to the payment module (Member 2), but the wallet must not offer a shortcut that does it automatically.
 
-## 4. Database support (Member 3 writes the migration, Member 1 specifies it)
+## 4. Database support
+
+V1 (applied, frozen) already contains: `reference`, `available_after` / `held_after` with `CHECK >= 0`, `created_by NOT NULL`, `ux_ledger_one_hold`, `ux_ledger_one_settlement`, and the `(wallet_id, created_at)` index. V2 only fixes the top-up reference and adds the SYSTEM user:
 
 ```sql
--- a top-up reference can credit only once
-ALTER TABLE ledger_entries ADD COLUMN reference varchar(100);
-CREATE UNIQUE INDEX ux_ledger_topup_ref ON ledger_entries (wallet_id, reference) WHERE entry_type = 'TOP_UP';
--- at most one HOLD per payment
-CREATE UNIQUE INDEX ux_ledger_hold    ON ledger_entries (payment_id) WHERE entry_type = 'HOLD';
--- at most one of CAPTURE / RELEASE per payment
-CREATE UNIQUE INDEX ux_ledger_settle  ON ledger_entries (payment_id) WHERE entry_type IN ('CAPTURE', 'RELEASE');
--- never negative
-ALTER TABLE ledger_entries ADD CONSTRAINT ck_ledger_nonneg CHECK (available_after >= 0 AND held_after >= 0);
-CREATE INDEX ix_ledger_wallet ON ledger_entries (wallet_id, created_at);
+-- V2
+DROP INDEX ux_ledger_reference;  -- global UNIQUE (reference), wrong
+CREATE UNIQUE INDEX ux_ledger_topup_reference ON ledger_entries (wallet_id, reference) WHERE entry_type = 'TOP_UP';
+-- wallets.user_type CHECK gets 'SYSTEM'; seed one SYSTEM user + wallet with id 00000000-0000-0000-0000-000000000001
 ```
 
 ## 5. Concurrency
