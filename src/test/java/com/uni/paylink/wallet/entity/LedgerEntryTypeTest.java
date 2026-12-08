@@ -59,5 +59,19 @@ class LedgerEntryTypeTest {
         assertDeltas(LedgerEntryType.COMMISSION_CREDIT, "100.00", "0.00");
         assertDeltas(LedgerEntryType.COMMISSION_REVERSAL, "-100.00", "0.00");
         assertDeltas(LedgerEntryType.FEE_INCOME, "100.00", "0.00");
+        assertDeltas(LedgerEntryType.COMMISSION_PAYOUT, "-100.00", "0.00");
+    }
+
+    /** Rule L8: on capture, the wallets together gain exactly the fee, never more. */
+    @Test
+    void agentCommissionIsPaidFromTheFeeAndCreatesNoMoney() {
+        Money fee = new Money(new BigDecimal("2.50"));
+        Money commission = new Money(new BigDecimal("1.00"));
+
+        Money walletsGain = LedgerEntryType.FEE_INCOME.availableDelta(fee)
+                .add(LedgerEntryType.COMMISSION_PAYOUT.availableDelta(commission))
+                .add(LedgerEntryType.COMMISSION_CREDIT.availableDelta(commission));
+
+        assertEquals(fee, walletsGain);
     }
 }

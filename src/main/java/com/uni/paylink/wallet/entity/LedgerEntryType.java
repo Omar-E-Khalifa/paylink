@@ -37,7 +37,14 @@ public enum LedgerEntryType {
     COMMISSION_REVERSAL(-1, 0),
 
     /** Service fee credited to PayLink income on capture. Available + (PayLink wallet). */
-    FEE_INCOME(1, 0);
+    FEE_INCOME(1, 0),
+
+    /**
+     * Commission paid out of PayLink's income to the agent. Available - (PayLink wallet).
+     * Always written together with COMMISSION_CREDIT of the same amount, so the commission
+     * is paid from the fee and no money is created (rule L8).
+     */
+    COMMISSION_PAYOUT(-1, 0);
 
     private final int availableSign;
     private final int heldSign;

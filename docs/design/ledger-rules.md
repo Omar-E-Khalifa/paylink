@@ -11,6 +11,7 @@ These rules are the contract between the wallet module and everyone else. A test
 - **L5** Every entry has `reason` (why), `created_at` (when) and `created_by` (who). Payment-related entries also have `payment_id`; refund-related ones have `refund_id`.
 - **L6** `available >= 0` and `held >= 0` after every entry, always.
 - **L7** The ledger entry and the audit record are written in the same transaction as the payment state change they belong to.
+- **L8** No money is created or destroyed inside PayLink. For every business operation, the changes of all wallets add up to what really entered or left the system. Example: capturing a 352.50 payment removes 352.50 from the customer, 350.00 leaves for the biller, and the wallets gain exactly the 2.50 fee (FEE_INCOME +2.50, COMMISSION_PAYOUT -1.00, COMMISSION_CREDIT +1.00).
 
 ## 2. Operations
 
@@ -72,4 +73,5 @@ CREATE INDEX ix_ledger_wallet ON ledger_entries (wallet_id, created_at);
 | capture finalizes hold | Sprint 1 |  |
 | repeated hold/capture/release (section 3) | Sprint 1 |  |
 | two parallel payments, balance covers one | Sprint 2 integration test, parallel threads |  |
+| commission is paid from the fee (L8) | `LedgerEntryTypeTest.agentCommissionIsPaidFromTheFeeAndCreatesNoMoney` | runs now |
 | every movement has an audit record (L5, L7) | Sprint 3 |  |

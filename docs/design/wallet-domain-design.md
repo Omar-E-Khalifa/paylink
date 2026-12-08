@@ -44,7 +44,8 @@ held      = SUM(heldDelta of every entry)
 | REFUND_CREDIT | +amount | 0 | Sprint 2 (A-16, compensating entry) |
 | COMMISSION_CREDIT | +amount | 0 | Sprint 2 (agent wallet, 40% of fee) |
 | COMMISSION_REVERSAL | -amount | 0 | Sprint 2 (A-07) |
-| FEE_INCOME | +amount | 0 | Sprint 2 (PayLink wallet) |
+| FEE_INCOME | +amount | 0 | Sprint 2 (PayLink wallet, the full fee) |
+| COMMISSION_PAYOUT | -amount | 0 | Sprint 2 (PayLink wallet, pays the agent's commission out of the fee) |
 
 Decision: balances are **computed from the ledger on every read** (SUM with index on `wallet_id`). No cached balance column in Sprint 1. If the 100 payments/second test (Sprint 3) shows it is too slow, add a cached balance that is only changed in the same transaction as the entry, and keep a test that compares it with the SUM.
 
@@ -96,4 +97,5 @@ Other guards: amounts must be positive; there is no update or delete on `ledger_
 | 3 | PayLink income | One wallet owned by a system user, created at startup. Fee goes there on capture (US-10). |
 | 4 | Can a commission reversal (A-07) push an agent below zero? | The reversal must be allowed to fail visibly or be limited to available; needs a TA answer (A-07 is "Confirm"). Sprint 2. |
 | 5 | `created_by` and `available_after` / `held_after` columns | Yes, see section 2. |
+| 7 | Money-conservation of the other Sprint 2 flows | On capture the fee flow is FEE_INCOME (+fee) and COMMISSION_PAYOUT (-commission) on the PayLink wallet, plus COMMISSION_CREDIT (+commission) on the agent wallet (rule L8). Still open: the counterpart entries of COMMISSION_REVERSAL (A-07) and REFUND_CREDIT (A-14, PayLink pays the customer back), because today they also add or remove money on one wallet only. Decide with the TA answers before Sprint 2. |
 | 6 | Package of `Money` | Stay in `com.uni.paylink` for now; moving it to `common` later is one refactor, but only do it when nobody has open branches. |
