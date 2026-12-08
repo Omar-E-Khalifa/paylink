@@ -44,34 +44,50 @@ Invariants:
 
 ## 2. Domain design
 
-**Payment**: id, reference (unique), idempotencyKey (unique), customerId, walletId, agentId (nullable), billerId, billAmount, fee, totalAmount, status, billerReference, failureReason, createdAt, updatedAt, version (optimistic lock).
+**Payment**: id, reference (unique), idempotencyKey (unique per customer), customerId, walletId, agentId (nullable), billerId, serviceId, accountIdentifier (meter number, phone number, ...), billAmount, fee, totalAmount (all `com.uni.paylink.Money`), status, billerReference, failureCode, failureMessage, sentAt, completedAt, nextRetryAt, retryCount, createdAt, updatedAt, version (optimistic lock).
+
+Money: `Payment` uses `com.uni.paylink.Money` (scale 2, HALF_UP, the same type `WalletService.hold` takes), so the rounding rule lives in one place. `totalAmount = billAmount.add(fee)`.
+
+Failures: `failureCode` is a stable code (the `FailureReason` name for biller refusals, or a rule code for rejections) so the SMS text can be chosen from it; `failureMessage` is the customer-facing text. FAILED and REJECTED are only reachable through `Payment.fail(...)`, which records both.
+
+Retries: `scheduleRetry(...)` and `registerRetryAttempt()` are only valid in UNKNOWN; leaving UNKNOWN clears `nextRetryAt`. The Sprint 2 sweeper reads `findByStatusAndNextRetryAtBefore(UNKNOWN, now)`.
 
 **PaymentStatusHistory** (append-only): id, paymentId, fromStatus (null for first), toStatus, source, reason, createdAt.
 
-Idempotency (US-11): look up by `idempotencyKey`; if found, `assertSameRequestAs(billerId, billAmount)` then return the original result; otherwise `DuplicateRequestConflictException` (409).
+Idempotency (US-11): look up by `(customerId, idempotencyKey)`; if found, `assertSameRequestAs(billerId, serviceId, accountIdentifier, billAmount)` then return the original result; otherwise `DuplicateRequestConflictException` (409). The fingerprint includes the account identifier: same biller and amount but a different meter is a different bill, not a repeat.
 
 ### Proposed Flyway DDL (hand to Member 3)
 ```sql
 CREATE TABLE payments (
   id UUID PRIMARY KEY,
   reference VARCHAR(40) NOT NULL UNIQUE,
-  idempotency_key VARCHAR(100) NOT NULL UNIQUE,
+  idempotency_key VARCHAR(100) NOT NULL,
   customer_id UUID NOT NULL,
   wallet_id UUID NOT NULL,
   agent_id UUID,
   biller_id UUID NOT NULL,
+  service_id UUID NOT NULL,
+  account_identifier TEXT NOT NULL,
   bill_amount NUMERIC(19,2) NOT NULL CHECK (bill_amount > 0),
   fee NUMERIC(19,2) NOT NULL CHECK (fee >= 0),
   total_amount NUMERIC(19,2) NOT NULL,
   status VARCHAR(20) NOT NULL,
   biller_reference VARCHAR(100),
-  failure_reason VARCHAR(255),
+  failure_code VARCHAR(50),
+  failure_message VARCHAR(255),
+  sent_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ,
+  next_retry_at TIMESTAMPTZ NULL,
+  retry_count INT NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL,
-  version BIGINT NOT NULL DEFAULT 0
+  version BIGINT NOT NULL DEFAULT 0,
+  UNIQUE (customer_id, idempotency_key)
 );
 CREATE INDEX idx_payments_wallet_day ON payments (wallet_id, created_at);
 CREATE INDEX idx_payments_status ON payments (status);
+CREATE INDEX idx_payments_account ON payments (biller_id, account_identifier);
+CREATE INDEX idx_payments_retry_due ON payments (next_retry_at) WHERE status = 'UNKNOWN';
 
 CREATE TABLE payment_status_history (
   id UUID PRIMARY KEY,
@@ -131,7 +147,7 @@ Exact endpoint paths, field names and error codes come from the instructors' con
 1. `WalletService.hold` takes the total (bill + fee). Who triggers fee income and agent commission on `capture`: Wallet or Payment Processing?
 2. `hold`, `capture` and `release` must be idempotent per `paymentId` (US-13).
 3. Exceptions and API error format: `IllegalStateTransitionException` (409), `DuplicateRequestConflictException` (409), `UnsupportedBillerException` (400/404), `BillerTimeoutException` (handled internally -> UNKNOWN).
-4. Package and entity names, Money type (`BigDecimal` scale 2 vs the existing Money class).
+4. Package and entity names. Money type is decided: `com.uni.paylink.Money` in `Payment`. Biller DTOs (`InquiryResult.amountDue`, `BillerPaymentRequest.amount`) still use `BigDecimal`; to be aligned with the adapters in Sprint 1.
 
 ## 8. First three TDD tests (Sprint 0 deliverable)
 1. `PaymentStatusTest.allowedTransitionsMatchTheBriefExactly`
