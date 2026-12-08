@@ -50,6 +50,20 @@
 			<artifactId>spring-boot-starter-webmvc-test</artifactId>
 			<scope>test</scope>
 		</dependency>
+
+		<!-- OpenAPI spec + Swagger UI (TECH-03). 3.x targets Spring Boot 4;
+		     springdoc is not managed by the Boot BOM, so the version is pinned. -->
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<version>3.2.1</version>
+		</dependency>
+
+		<!-- Spring AMQP: wired but unused until the broker evolution (ADR-0004). -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-amqp</artifactId>
+		</dependency>
 	</dependencies>
 
 	<build>
