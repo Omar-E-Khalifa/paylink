@@ -9,6 +9,9 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-paylink_dev}
       JWT_SECRET: ${JWT_SECRET:-paylink-local-dev-only-jwt-hmac-key-min-32-bytes}
       JWT_EXPIRATION_SECONDS: ${JWT_EXPIRATION_SECONDS:-3600}
+      BILLERS_ELECTROCO_URL: http://electroco-mock:9001
+      BILLERS_AQUACO_URL: http://aquaco-mock:9002
+      BILLERS_TOPUPNET_URL: http://topupnet-mock:9003
     depends_on:
       db:
         condition: service_healthy
@@ -33,7 +36,27 @@ services:
       interval: 5s
       retries: 10
 
+  # Mock billers (brief 2.4). Each has its own Dockerfile; control them with POST /admin/mode.
+  electroco-mock:
+    build:
+      context: ./mock-billers
+      dockerfile: electroco/Dockerfile
+    ports:
+      - "9001:9001"
+
+  aquaco-mock:
+    build:
+      context: ./mock-billers
+      dockerfile: aquaco/Dockerfile
+    ports:
+      - "9002:9002"
+
+  topupnet-mock:
+    build:
+      context: ./mock-billers
+      dockerfile: topupnet/Dockerfile
+    ports:
+      - "9003:9003"
+
 volumes:
   pg-data:
-
-# Phase 2: add the mock billers (ElectroCo, AquaCo, TopUpNet) here, each with its own Dockerfile
