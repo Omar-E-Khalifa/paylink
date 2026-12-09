@@ -1,2 +1,7 @@
+# Normalise text to LF in the repository so Windows checkouts do not produce CRLF-only diffs.
+* text=auto eol=lf
 /mvnw text eol=lf
 *.cmd text eol=crlf
+# Binary files must never be line-ending converted.
+*.pdf binary
+*.drawio text eol=lf
