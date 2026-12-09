@@ -1,0 +1,53 @@
+package com.uni.paylink.architecture;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.lang.ArchRule;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Enforces ADR-0001 and ADR-0002.
+ *
+ * <p>PayLink is a modular monolith: one package per module. A module may import another module's
+ * {@code service} and {@code dto}, never its {@code entity}, and there are no cycles between
+ * modules. {@code Money} lives at the module root on purpose: it is the shared kernel, so it never
+ * creates a module edge.
+ */
+class ModuleBoundaryTest {
+
+    private static final String BASE = "com.uni.paylink.";
+
+    private static final List<String> MODULES = List.of(
+            "wallet", "catalog", "payment", "integration",
+            "fees", "notification", "fraud", "reconciliation");
+
+    private static final JavaClasses CLASSES = new ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages("com.uni.paylink");
+
+    @Test
+    void entityPackagesAreModulePrivate() {
+        for (String module : MODULES) {
+            ArchRule rule = noClasses()
+                    .that().resideOutsideOfPackage(BASE + module + "..")
+                    .should().dependOnClassesThat()
+                    .resideInAPackage(BASE + module + ".entity..")
+                    .because("entity is module-private; publish what other modules need in service or dto");
+            rule.check(CLASSES);
+        }
+    }
+
+    @Test
+    void modulesAreFreeOfCycles() {
+        slices()
+                .matching(BASE + "(*)..")
+                .should().beFreeOfCycles()
+                .because("a cycle between modules means the boundary is already broken")
+                .check(CLASSES);
+    }
+}
