@@ -25,7 +25,7 @@ User 1 ---- 1 Wallet 1 ---- 0..* LedgerEntry
 V1 is applied and frozen. Checked against the team's V1: `ledger_entries` already has `reference TEXT`, `available_after` / `held_after` with `CHECK (>= 0)`, `created_by uuid NOT NULL` (FK users), `ux_ledger_one_hold`, `ux_ledger_one_settlement` and the `(wallet_id, created_at)` index. No new ledger columns are needed. V2 changes only:
 
 1. `ux_ledger_reference` is UNIQUE on `reference` alone (global). Replace it with `UNIQUE (wallet_id, reference) WHERE entry_type = 'TOP_UP'`, same mistake as the global idempotency key.
-2. `wallets.user_type` allows only CUSTOMER and AGENT. Add `'SYSTEM'` to the CHECK and seed one SYSTEM user and its wallet with the fixed id `00000000-0000-0000-0000-000000000001` (= `WalletService.SYSTEM_ACTOR_ID`). Without it the PayLink income wallet (FEE_INCOME, COMMISSION_PAYOUT) and `created_by` of automatic entries are impossible.
+2. `wallets.user_type` allows only CUSTOMER and AGENT. Add `'SYSTEM'` to the CHECK and seed one SYSTEM user and its wallet using **different ids**: the user is `00000000-0000-0000-0000-000000000001` (= `WalletService.SYSTEM_ACTOR_ID`, so `created_by` can reference it) and the wallet is `00000000-0000-0000-0000-000000000002`. The SYSTEM user gets the internal role `SYSTEM` (add it to the `users.role` CHECK; it must not be usable for login). Without it the PayLink income wallet (FEE_INCOME, COMMISSION_PAYOUT) and `created_by` of automatic entries are impossible.
 3. `payments.retry_of uuid` (owned by Member 2), see the retry rule in ledger-rules section 3.
 
 Because `created_by` is NOT NULL, every money operation of `WalletService` takes an `actorId`. Automatic work (callbacks, re-query jobs, consumers) passes `WalletService.SYSTEM_ACTOR_ID`.
@@ -63,11 +63,19 @@ Code: `wallet/service/WalletService.java`. Summary:
 | `UUID getWalletId(UUID userId)` | Lets controllers use the logged-in user instead of a client-sent wallet id. |
 | `void topUp(walletId, Money, reference, reason, actorId)` | TOP_UP entry. Idempotent per `reference`. |
 | `void hold(walletId, paymentId, Money, actorId)` | HOLD entry. Throws `InsufficientFundsException`. |
-| `void capture(paymentId, actorId)` | CAPTURE entry. Wallet and amount come from the hold. |
+| `void capture(paymentId, CaptureSettlement, actorId)` | CAPTURE entry plus the fee settlement. Wallet and amount come from the hold. |
 | `void release(paymentId, actorId)` | RELEASE entry. |
 | `WalletBalance getBalance(walletId)` | available + held. |
 | `Money getAvailableBalance(walletId)` | shortcut. |
 | `List<LedgerEntryView> getTransactionHistory(walletId)` | newest first. |
+
+`capture` settles the fee in the same transaction as the charge (rule L8): CAPTURE on the customer
+wallet, FEE_INCOME(+fee) and COMMISSION_PAYOUT(-commission) on the SYSTEM wallet, and
+COMMISSION_CREDIT(+commission) on the agent wallet when `settlement.agentId() != null`. The
+`CaptureSettlement(fee, agentCommission, agentId)` value object is built by the Fees module
+(configuration, 40% by default); the wallet only books it and rejects `commission > fee` or a
+positive commission without an agent. Repeating a capture is a no-op, so the fee is posted once
+(US-10, US-12).
 
 ### Differences from the plan's first sketch **[AGREE with Member 2]**
 
@@ -99,9 +107,10 @@ Other guards: amounts must be positive; there is no update or delete on `ledger_
 |---|---|---|
 | 1 | Money type in contracts | `Money`, not `BigDecimal`. |
 | 2 | Id type | `UUID` everywhere (as in the ER diagram). |
-| 3 | PayLink income | One wallet owned by the SYSTEM user, seeded in V2 with a fixed id (V1 only allows CUSTOMER/AGENT). Fee goes there on capture (US-10). **Agreed.** |
+| 3 | PayLink income | One wallet owned by the SYSTEM user: user `00000000-0000-0000-0000-000000000001` (role SYSTEM, no login) and wallet `00000000-0000-0000-0000-000000000002`, seeded in V2 (V1 only allows CUSTOMER/AGENT). Fee goes there on capture (US-10). **Agreed.** |
 | 4 | Can a commission reversal (A-07) push an agent below zero? | The reversal must be allowed to fail visibly or be limited to available; needs a TA answer (A-07 is "Confirm"). Sprint 2. |
 | 5 | `created_by`, `available_after` / `held_after`, `reference` | Already in V1. Nothing to add. |
 | 7 | Money-conservation of the other Sprint 2 flows | On capture the fee flow is FEE_INCOME (+fee) and COMMISSION_PAYOUT (-commission) on the PayLink wallet, plus COMMISSION_CREDIT (+commission) on the agent wallet (rule L8). Still open: the counterpart entries of COMMISSION_REVERSAL (A-07) and REFUND_CREDIT (A-14, PayLink pays the customer back), because today they also add or remove money on one wallet only. Decide with the TA answers before Sprint 2. |
 | 8 | Who may read a history | Customer: `/wallets/me/transactions` (wallet taken from the logged-in user). Support/Admin/Auditor: separate endpoint with a role check. The service has no ownership check, because no client-sent wallet id exists on the customer path. |
+| 9 | Capture and fee settlement | One atomic `capture(paymentId, CaptureSettlement, actorId)`: the wallet books CAPTURE + FEE_INCOME + COMMISSION_PAYOUT + COMMISSION_CREDIT in one transaction, and repeating it is a no-op. The Fees module calculates the fee and the commission from configuration; the wallet only validates and books them. **Agreed.** |
 | 6 | Package of `Money` | Stay in `com.uni.paylink` for now; moving it to `common` later is one refactor, but only do it when nobody has open branches. |

@@ -1,6 +1,7 @@
 package com.uni.paylink.wallet.service;
 
 import com.uni.paylink.Money;
+import com.uni.paylink.wallet.dto.CaptureSettlement;
 import com.uni.paylink.wallet.dto.LedgerEntryView;
 import com.uni.paylink.wallet.dto.WalletBalance;
 import java.util.List;
@@ -46,7 +47,9 @@ public interface WalletService {
      * @param reference unique id of the top-up from the card or agent step (idempotency key)
      * @param reason why the money was added, e.g. "Card top-up" (stored in the ledger)
      * @param actorId the user who caused it (stored in created_by)
-     * @throws TopUpConflictException if the reference was already used for another wallet or amount
+     * @throws TopUpConflictException if this wallet already used the reference with a different
+     *         amount; a reference may be reused by another wallet, the unique index is
+     *         (wallet_id, reference)
      */
     void topUp(UUID walletId, Money amount, String reference, String reason, UUID actorId);
 
@@ -63,13 +66,19 @@ public interface WalletService {
     void hold(UUID walletId, UUID paymentId, Money amount, UUID actorId);
 
     /**
-     * Makes the hold a final charge after the biller confirmed. Writes a CAPTURE entry.
-     * The wallet and amount come from the hold of paymentId.
+     * Makes the hold a final charge after the biller confirmed and settles the fee in the
+     * same transaction (rule L8). Writes the CAPTURE entry, plus:
+     * FEE_INCOME(+fee) and COMMISSION_PAYOUT(-commission) on the SYSTEM wallet, and
+     * COMMISSION_CREDIT(+commission) on the agent wallet when a commission is paid.
+     * The wallet and the captured amount come from the hold of paymentId. The fee and the
+     * commission are calculated by the Fees module from configuration; the wallet only books
+     * them. Repeating the call is a no-op, so the fee is never posted twice (US-10, US-12).
      *
+     * @param settlement fee and agent commission of this payment, never null
      * @throws HoldNotFoundException if the payment has no hold
      * @throws InvalidHoldStateException if the hold was already released
      */
-    void capture(UUID paymentId, UUID actorId);
+    void capture(UUID paymentId, CaptureSettlement settlement, UUID actorId);
 
     /**
      * Returns the whole hold to available after the payment failed (A-06).

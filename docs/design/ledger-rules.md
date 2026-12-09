@@ -19,7 +19,7 @@ These rules are the contract between the wallet module and everyone else. A test
 |---|---|---|---|
 | topUp(amount, reference) | amount > 0, reference not used before in this wallet | TOP_UP | available += amount |
 | hold(payment, amount) | amount > 0, available >= amount, no hold yet for this payment | HOLD | available -= amount, held += amount |
-| capture(payment) | hold exists, not released, not captured | CAPTURE (amount of the hold) | held -= amount |
+| capture(payment, settlement) | hold exists, not released, not captured; `0 <= commission <= fee`; `agentId` present when the commission is > 0 | CAPTURE (amount of the hold), FEE_INCOME(+fee) and COMMISSION_PAYOUT(-commission) on the SYSTEM wallet, COMMISSION_CREDIT(+commission) on the agent wallet | held -= amount; SYSTEM wallet += fee - commission; agent wallet += commission |
 | release(payment) | hold exists, not captured, not released | RELEASE (amount of the hold) | available += amount, held -= amount |
 
 Failed top-up (US-04): no entry is written, balance unchanged.
@@ -32,7 +32,7 @@ A payment has at most one HOLD, and then at most one of CAPTURE or RELEASE.
 |---|---|---|
 | hold, same wallet and amount | already held | no-op (no new entry, no error) |
 | hold, other wallet or amount | already held | `InvalidHoldStateException` |
-| capture | held | CAPTURE entry |
+| capture | held | CAPTURE entry and the fee settlement entries, in the same transaction |
 | capture | already captured | no-op |
 | capture | released | `InvalidHoldStateException` |
 | capture | no hold | `HoldNotFoundException` |
@@ -43,7 +43,9 @@ A payment has at most one HOLD, and then at most one of CAPTURE or RELEASE.
 
 **Retry after Unknown (rule from section 3 applied):** a payment can be held only once, so a customer retry after Unknown is a **new payment** with a new idempotency key and `retry_of` pointing to the old one (Member 2, V2). The old payment keeps its hold until it is resolved, so while it is Unknown the customer needs enough available balance for the new hold as well.
 
-Top-up: the same `reference` with the same wallet and amount is a no-op (a retried confirmation credits once); the same reference with another wallet or amount throws `TopUpConflictException`.
+Top-up: the same `reference` in the same wallet with the same amount is a no-op (a retried confirmation credits once); the same reference in the same wallet with a different amount throws `TopUpConflictException`. Another wallet may reuse the same reference, because the unique index is on `(wallet_id, reference)`.
+
+A **capture** books the fee settlement (FEE_INCOME, COMMISSION_PAYOUT, COMMISSION_CREDIT) in the same transaction as the CAPTURE entry. Repeating a capture is a no-op, so a retried callback or job never posts the fee twice. The commission is calculated by the Fees module (configuration, 40% by default) and only booked here; the wallet rejects `commission > fee` and a positive commission without an `agentId`.
 
 An **Unknown** payment keeps its hold. Neither capture nor release is called until the payment is Completed or Failed (A-11). This rule belongs to the payment module (Member 2), but the wallet must not offer a shortcut that does it automatically.
 
@@ -55,7 +57,9 @@ V1 (applied, frozen) already contains: `reference`, `available_after` / `held_af
 -- V2
 DROP INDEX ux_ledger_reference;  -- global UNIQUE (reference), wrong
 CREATE UNIQUE INDEX ux_ledger_topup_reference ON ledger_entries (wallet_id, reference) WHERE entry_type = 'TOP_UP';
--- wallets.user_type CHECK gets 'SYSTEM'; seed one SYSTEM user + wallet with id 00000000-0000-0000-0000-000000000001
+-- wallets.user_type CHECK gets 'SYSTEM'; users.role CHECK also gets 'SYSTEM' (internal role, cannot log in)
+-- seed the SYSTEM user 00000000-0000-0000-0000-000000000001 (= WalletService.SYSTEM_ACTOR_ID)
+-- and its PayLink income wallet 00000000-0000-0000-0000-000000000002 (a wallet is a different row, so a different id)
 ```
 
 ## 5. Concurrency
