@@ -45,7 +45,7 @@ a broker may deliver twice.
 ### The dependency direction, stated once
 
 A module may import another module's `service` and `dto`. It may never import another module's
-`entity` or its Spring Data repositories (ADR-0001). Two consequences are decided here because
+`entity`, `repository` or `exception` (ADR-0001). Two consequences are decided here because
 they are communication decisions, not layout decisions:
 
 1. **`Payment` does not import `integration` types.** `Payment` exposes `fail(code, message)`

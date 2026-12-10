@@ -5,6 +5,9 @@
 - **Revised:** 2026-12-09 — enforcement now names `entity` (ADR-0001's package shape), the map
   records which tables exist, and the migration sequence is stated with the decisions frozen
   in `V1`
+- **Revised:** 2026-12-10 — the SYSTEM seed states the user and wallet ids separately, the
+  in-flight index names its statuses instead of saying "non-terminal", and enforcement covers
+  the three module-private packages
 - **Author:** Omar E. Khalifa
 - **Deciders:** the whole team (sign-off), architecture lead owns the record
 - **Related:** ADR-0001 (architecture style), ADR-0002 (module communication), NFR-01, NFR-05
@@ -57,7 +60,12 @@ Notes on the map:
 - There is **no `holds` table**. A hold is a `HOLD` row in `ledger_entries`, guarded by a
   partial unique index, so a second hold for the same payment cannot exist. The same mechanism
   gives **one in-flight payment per bill**: `ux_payments_one_inflight_bill` on
-  `(biller_id, service_id, account_identifier)` for every non-terminal status. It lives on
+  `(biller_id, service_id, account_identifier)` where
+  `status IN ('INITIATED','FUNDS_HELD','SENT_TO_BILLER','UNKNOWN')`. The list is explicit on
+  purpose: `FAILED` is not final (it still goes to `REFUNDED`), so "non-terminal" would block a
+  retry of the same bill after a failed payment even though the hold was released. Because
+  `INITIATED` is in the list, creating the payment and holding its funds must be one
+  transaction, or a row stuck at `INITIATED` blocks that bill. It lives on
   `payments` so that it excludes `customer_id` — the constraint is about the bill, not about
   who is paying it, and an agent must not be able to double-pay a bill a customer already
   started.
@@ -65,10 +73,11 @@ Notes on the map:
   A retry after `UNKNOWN` resolves is a new payment row with its own idempotency key; `V1`
   allows at most one `HOLD` per payment id, so a payment id can never be re-held.
 - `wallets` gains a **SYSTEM-owned row** for the platform's fee and commission income. `users`
-  already admits `user_type = 'SYSTEM'`; `wallets` does not, so the check is re-created and the
-  row seeded with a fixed id (`00000000-0000-0000-0000-000000000001`) that the code's
-  `SYSTEM_ACTOR_ID` must match exactly. Two sources for one identifier is a defect waiting to
-  happen, so the seed and the constant are reviewed together.
+  already admits `user_type = 'SYSTEM'`; `wallets` does not, so the check is re-created. `V2`
+  seeds two different rows: the SYSTEM user `00000000-0000-0000-0000-000000000001`
+  (= `WalletService.SYSTEM_ACTOR_ID`, so `created_by` can reference it) and its PayLink income
+  wallet `00000000-0000-0000-0000-000000000002`. A wallet is a different row, so it carries a
+  different id; the seed and the constant are reviewed together.
 - `audit_log` and `event_outbox` are infrastructure: written through platform services, never
   by a feature module directly.
 
@@ -81,7 +90,7 @@ two forward promises that constrain us — `ledger_entries.payment_id` "FK added
 | File | Owners | Content |
 |---|---|---|
 | `V1` | wallet | `users`, `wallets`, `ledger_entries`, the append-only trigger, the two per-payment unique indexes |
-| `V2` | catalog, payment, wallet | `billers` and `biller_services`; `payments` and `payment_status_history`; the promised `ledger_entries.payment_id` FK; `wallets` SYSTEM check + seed; `ux_ledger_reference` narrowed from global to per-wallet for `TOP_UP` |
+| `V2` | catalog, payment, wallet | `billers` and `biller_services`; `payments` and `payment_status_history`; `payments.retry_of` self-FK and the FKs `customer_id`/`agent_id` → `users`, `wallet_id` → `wallets`, `biller_id`/`service_id` → `billers`/`biller_services`; `ux_payments_one_inflight_bill`; `wallets` SYSTEM check + seed (user `…0001`, wallet `…0002`); `users.user_type` widened for `AUDITOR`; `ux_ledger_reference` narrowed from global to per-wallet for `TOP_UP`; the promised `ledger_entries.payment_id` FK |
 | `V3` | payment, reconciliation | `refunds` and the promised `refund_id` FK; `reconciliation_diffs` |
 
 A file that creates tables from more than one module is the exception the FK directions force
@@ -96,8 +105,8 @@ requirement actually means.
 
 ### Enforcement
 
-1. **ArchUnit** — no class outside a module may depend on that module's `entity` package,
-   which is where the Spring Data repositories live. `ModuleBoundaryTest` (ADR-0001).
+1. **ArchUnit** — no class outside a module may depend on that module's `entity`,
+   `repository` or `exception` packages. `ModuleBoundaryTest` (ADR-0001).
 2. **Flyway** — one owning module per table, and the creating file names it.
 3. **Review** — a pull request that writes another module's table is rejected, and the
    ownership map is updated in the same PR that adds a table.

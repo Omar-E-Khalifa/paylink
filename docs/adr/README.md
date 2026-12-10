@@ -4,14 +4,16 @@ One file per significant decision. Each record states the context, the decision,
 
 | ADR | Title | Status | Revised |
 |---|---|---|---|
-| [0001](0001-architecture-style.md) | Architecture style: modular monolith | Proposed | 2026-12-09 |
-| [0002](0002-module-communication.md) | Module communication: sync commands, async side effects | Proposed | 2026-12-09 |
-| [0003](0003-data-ownership.md) | Data ownership: one database, one owner per table | Proposed | 2026-12-09 |
+| [0001](0001-architecture-style.md) | Architecture style: modular monolith | Proposed | 2026-12-10 |
+| [0002](0002-module-communication.md) | Module communication: sync commands, async side effects | Proposed | 2026-12-10 |
+| [0003](0003-data-ownership.md) | Data ownership: one database, one owner per table | Proposed | 2026-12-10 |
 | 0004 | Event bus evolution for Notifications and Reconciliation | Planned — Sprint 3 | — |
 
 Statuses are `Proposed`, `Accepted`, `Rejected`, or `Superseded by ADR-NNNN`. The three above become `Accepted` at the Sprint 0 review.
 
 The revision of 2026-12-09 replaced the `api`/`internal`/`domain` package split with the team's `<module>/{dto,entity,service}` layout and folded in the schema decisions taken at that meeting. The `api`/`internal` option is still recorded in ADR-0001's option table, with the reason it was not taken.
+
+The revision of 2026-12-10 added `repository` and `exception` as module-internal packages, recorded the persistence port in `repository` rather than `service`, and corrected two statements in ADR-0003 that the Sprint 0 review found ambiguous: the SYSTEM user and wallet ids are now stated separately, and the in-flight index names its statuses instead of saying "non-terminal".
 
 ## Format
 
