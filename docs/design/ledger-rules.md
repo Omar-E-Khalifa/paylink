@@ -41,9 +41,9 @@ A payment has at most one HOLD, and then at most one of CAPTURE or RELEASE.
 | release | captured | `InvalidHoldStateException` |
 | release | no hold | `HoldNotFoundException` |
 
-**Retry after Unknown (rule from section 3 applied):** a payment can be held only once, so a customer retry after Unknown is a **new payment** with a new idempotency key and `retry_of` pointing to the old one (Member 2, V2). The old payment keeps its hold until it is resolved, so while it is Unknown the customer needs enough available balance for the new hold as well.
+**Retry after Unknown (rule from section 3 applied):** a payment can be held only once, so a customer retry after Unknown is a **new payment** with a new idempotency key and `retry_of` pointing to the old one (Member 2, in the payments migration that follows V2). The old payment keeps its hold until it is resolved, so while it is Unknown the customer needs enough available balance for the new hold as well.
 
-Top-up: the same `reference` in the same wallet with the same amount is a no-op (a retried confirmation credits once); the same reference in the same wallet with a different amount throws `TopUpConflictException`. Another wallet may reuse the same reference, because the unique index is on `(wallet_id, reference)`.
+Top-up: the same `reference` in the same wallet with the same amount is a no-op (a retried confirmation credits once); the same reference in the same wallet with a different amount throws `TopUpConflictException`. Another wallet may reuse the same reference, because the V2 unique index is on `(wallet_id, reference)` for `TOP_UP` entries.
 
 A **capture** books the fee settlement (FEE_INCOME, COMMISSION_PAYOUT, COMMISSION_CREDIT) in the same transaction as the CAPTURE entry. Repeating a capture is a no-op, so a retried callback or job never posts the fee twice. The commission is calculated by the Fees module (configuration, 40% by default) and only booked here; the wallet rejects `commission > fee` and a positive commission without an `agentId`.
 
@@ -51,15 +51,24 @@ An **Unknown** payment keeps its hold. Neither capture nor release is called unt
 
 ## 4. Database support
 
-V1 (applied, frozen) already contains: `reference`, `available_after` / `held_after` with `CHECK >= 0`, `created_by NOT NULL`, `ux_ledger_one_hold`, `ux_ledger_one_settlement`, and the `(wallet_id, created_at)` index. V2 only fixes the top-up reference and adds the SYSTEM user:
+V1 is `db/migration/V1__wallet_core.sql` (branch `feature/sprint0-infra`) and is frozen once merged. It already contains `reference`, `available_after` / `held_after` with `CHECK >= 0`, `created_by NOT NULL`, the append-only trigger `trg_ledger_append_only`, `ux_ledger_one_hold`, `ux_ledger_one_settlement`, and the `(wallet_id, created_at)` index. No ledger column is added. V2 only fixes the top-up reference and makes the SYSTEM wallet possible:
 
 ```sql
--- V2
-DROP INDEX ux_ledger_reference;  -- global UNIQUE (reference), wrong
-CREATE UNIQUE INDEX ux_ledger_topup_reference ON ledger_entries (wallet_id, reference) WHERE entry_type = 'TOP_UP';
--- wallets.user_type CHECK gets 'SYSTEM'; users.role CHECK also gets 'SYSTEM' (internal role, cannot log in)
--- seed the SYSTEM user 00000000-0000-0000-0000-000000000001 (= WalletService.SYSTEM_ACTOR_ID)
--- and its PayLink income wallet 00000000-0000-0000-0000-000000000002 (a wallet is a different row, so a different id)
+-- V2 (wallet module)
+DROP INDEX ux_ledger_reference;  -- V1 made `reference` globally unique, so two wallets cannot use the same reference
+CREATE UNIQUE INDEX ux_ledger_topup_reference
+    ON ledger_entries (wallet_id, reference) WHERE entry_type = 'TOP_UP';
+
+ALTER TABLE wallets DROP CONSTRAINT wallets_user_type_check;
+ALTER TABLE wallets ADD CONSTRAINT ck_wallets_user_type
+    CHECK (user_type IN ('CUSTOMER','AGENT','SYSTEM'));
+-- users.user_type already allows 'SYSTEM' in V1, so the user side needs no change here.
+
+INSERT INTO users (id, user_type, full_name)
+    VALUES ('00000000-0000-0000-0000-000000000001', 'SYSTEM', 'PayLink System');  -- = WalletService.SYSTEM_ACTOR_ID
+INSERT INTO wallets (id, user_id, user_type)
+    VALUES ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'SYSTEM');
+-- a wallet is a different row from its user, so it gets a different id
 ```
 
 ## 5. Concurrency

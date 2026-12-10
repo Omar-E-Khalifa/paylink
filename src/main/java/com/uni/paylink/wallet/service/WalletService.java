@@ -48,8 +48,8 @@ public interface WalletService {
      * @param reason why the money was added, e.g. "Card top-up" (stored in the ledger)
      * @param actorId the user who caused it (stored in created_by)
      * @throws TopUpConflictException if this wallet already used the reference with a different
-     *         amount; a reference may be reused by another wallet, the unique index is
-     *         (wallet_id, reference)
+     *         amount; a reference may be reused by another wallet, because the V2 unique index
+     *         is on (wallet_id, reference) and only covers TOP_UP entries
      */
     void topUp(UUID walletId, Money amount, String reference, String reason, UUID actorId);
 
