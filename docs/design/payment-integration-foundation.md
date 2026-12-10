@@ -1,6 +1,6 @@
 # Payment & Integration Foundation (Sprint 0, Member 2)
 
-Status: draft for the end-of-Sprint-0 meeting. Package names assume `com.uni.paylink.payment.*` and `com.uni.paylink.integration.*`; align them in the meeting.
+Status: draft for the end-of-Sprint-0 meeting. Packages follow ADR-0001: `com.uni.paylink.<module>.{dto,entity,service}`, plus `exception` in `payment` and `integration` (proposed addition to ADR-0001). `PaymentRepository` is a port and lives in `payment/service`. `Money` stays at `com.uni.paylink.Money`.
 
 ## 1. Payment state machine
 
@@ -44,27 +44,30 @@ Invariants:
 
 ## 2. Domain design
 
-**Payment**: id, reference (unique), idempotencyKey (unique per customer), customerId, walletId, agentId (nullable), billerId, serviceId, accountIdentifier (meter number, phone number, ...), billAmount, fee, totalAmount (all `com.uni.paylink.Money`), status, billerReference, failureCode, failureMessage, sentAt, completedAt, nextRetryAt, retryCount, createdAt, updatedAt, version (optimistic lock).
+**Payment**: id, reference (unique), idempotencyKey (unique per customer), customerId, walletId, agentId (nullable), billerId, serviceId, accountIdentifier (meter number, phone number, ...), billAmount, fee, totalAmount (all `com.uni.paylink.Money`), status, billerReference, failureCode, failureMessage, sentAt, completedAt, nextRetryAt, retryCount, createdAt, updatedAt, version.
+
+version is the optimistic lock (`@Version` in the persistence mapping). Two writers can touch the same payment at once: two TopUpNet callbacks arriving together (hard case 6), or a callback racing the UNKNOWN re-query sweeper. Both read SENT_TO_BILLER or UNKNOWN and both try to complete it; the version check makes the second save fail, it reloads, sees a final state and ignores and logs the event. Without it the second writer could capture twice.
 
 Money: `Payment` uses `com.uni.paylink.Money` (scale 2, HALF_UP, the same type `WalletService.hold` takes), so the rounding rule lives in one place. `totalAmount = billAmount.add(fee)`.
 
-Failures: `failureCode` is a stable code (the `FailureReason` name for biller refusals, or a rule code for rejections) so the SMS text can be chosen from it; `failureMessage` is the customer-facing text. FAILED and REJECTED are only reachable through `Payment.fail(...)`, which records both.
+Failures: `failureCode` is a stable code (the `FailureReason` name for biller refusals, or a rule code for rejections) so the SMS text can be chosen from it; `failureMessage` is the customer-facing text. FAILED and REJECTED are only reachable through `Payment.fail(...)`, which records both. `fail(target, source, FailureReason)` is a shortcut for biller refusals (code = enum name, message = `FailureReason.message()`). `Payment` imports only `integration.dto`, the integration module's public contract; dependencies go payment -> integration only, and ModuleBoundaryTest forbids only another module's `entity` and `repository`.
 
 Retries: `scheduleRetry(...)` and `registerRetryAttempt()` are only valid in UNKNOWN; leaving UNKNOWN clears `nextRetryAt`. The Sprint 2 sweeper reads `findByStatusAndNextRetryAtBefore(UNKNOWN, now)`.
 
 **PaymentStatusHistory** (append-only): id, paymentId, fromStatus (null for first), toStatus, source, reason, createdAt.
 
-Idempotency (US-11): look up by `(customerId, idempotencyKey)`; if found, `assertSameRequestAs(billerId, serviceId, accountIdentifier, billAmount)` then return the original result; otherwise `DuplicateRequestConflictException` (409). The fingerprint includes the account identifier: same biller and amount but a different meter is a different bill, not a repeat.
+Idempotency (US-11): look up by `(customerId, idempotencyKey)`; if found, `assertSameRequestAs(billerId, serviceId, accountIdentifier, billAmount)` then return the original result; otherwise `DuplicateRequestConflictException` (409). The fingerprint includes the account identifier: same biller and amount but a different meter is a different bill, not a repeat. The fee is left out on purpose: it is computed by PayLink, not sent by the customer, so a repeat must return the original result (with the original fee) even if the fee settings changed in between.
 
-### Proposed Flyway DDL (hand to Member 3)
+### Proposed Flyway DDL (V3: written by Member 2, committed by Member 3)
 ```sql
 CREATE TABLE payments (
   id UUID PRIMARY KEY,
   reference VARCHAR(40) NOT NULL UNIQUE,
   idempotency_key VARCHAR(100) NOT NULL,
-  customer_id UUID NOT NULL,
-  wallet_id UUID NOT NULL,
-  agent_id UUID,
+  customer_id UUID NOT NULL REFERENCES users(id),
+  wallet_id UUID NOT NULL REFERENCES wallets(id),
+  agent_id UUID REFERENCES users(id),
+  -- biller_id / service_id get FKs once the Biller Catalog tables exist
   biller_id UUID NOT NULL,
   service_id UUID NOT NULL,
   account_identifier TEXT NOT NULL,
@@ -79,6 +82,7 @@ CREATE TABLE payments (
   completed_at TIMESTAMPTZ,
   next_retry_at TIMESTAMPTZ NULL,
   retry_count INT NOT NULL DEFAULT 0,
+  retry_of UUID REFERENCES payments(id),
   created_at TIMESTAMPTZ NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL,
   version BIGINT NOT NULL DEFAULT 0,
@@ -86,7 +90,10 @@ CREATE TABLE payments (
 );
 CREATE INDEX idx_payments_wallet_day ON payments (wallet_id, created_at);
 CREATE INDEX idx_payments_status ON payments (status);
-CREATE INDEX idx_payments_account ON payments (biller_id, account_identifier);
+CREATE INDEX idx_payments_account ON payments (biller_id, service_id, account_identifier);
+-- at most one payment in flight per bill
+CREATE UNIQUE INDEX ux_payments_one_inflight_bill ON payments (biller_id, service_id, account_identifier)
+  WHERE status NOT IN ('COMPLETED','FAILED','REJECTED','REFUNDED');
 CREATE INDEX idx_payments_retry_due ON payments (next_retry_at) WHERE status = 'UNKNOWN';
 
 CREATE TABLE payment_status_history (
@@ -111,7 +118,7 @@ public interface BillerAdapter {
     BillerResult queryStatus(String paymentReference);
 }
 ```
-- `BillerAdapterRegistry` (Factory) selects the adapter by `BillerCode`.
+- `BillerAdapterRegistry` (Factory) selects the adapter by `BillerCode`. It is a plain class in Sprint 0; Spring wiring (`@Component`, injected `List<BillerAdapter>`, refusing two adapters with the same code) comes in Sprint 1 with the first adapter.
 - Timeout (10 s) and Unknown retries (1, 5, 15 min, Command pattern) are handled by Payment Processing, not by adapters. On network timeout an adapter returns `BillerResult.timeout()`.
 - Async results go through `BillerCallbackHandler`; Payment Processing ignores duplicates and logs them.
 - All amounts crossing this interface are EGP `BigDecimal` with 2 decimals. Unit conversion (e.g. piasters in ElectroCo v2) stays inside the adapter.
@@ -127,7 +134,7 @@ public interface BillerAdapter {
 | Special rule | v2 (Phase 2): renamed fields, piasters, signed requests | Refuses amount above bill (AMOUNT_EXCEEDS_BILL) | Duplicate callback must be ignored |
 | `queryStatus` | query by reference | query by reference | query by reference |
 
-Exact endpoint paths, field names and error codes come from the instructors' contract; fill each into its adapter's mapping class (one place per biller, so ElectroCo v2 changes only that class).
+The mock billers in `mock-billers/` implement these behaviours (see its README and `docs/tests/hard-cases.md`). Exact endpoint paths, field names and error codes come from the instructors' contract; fill each into its adapter's mapping class (one place per biller, so ElectroCo v2 changes only that class).
 
 ### Biller result mapping
 | BillerStatus | Payment effect |
@@ -143,14 +150,20 @@ Exact endpoint paths, field names and error codes come from the instructors' con
 ## 6. Events (proposal for the meeting)
 `PaymentCompleted`, `PaymentFailed`, `PaymentUnknown`, `PaymentRefunded`, each with `paymentId, reference, customerId, amount, reason, occurredAt`. Consumed by Notifications and Reconciliation via RabbitMQ.
 
-## 7. Open points to agree with Members 1 and 3
-1. `WalletService.hold` takes the total (bill + fee). Who triggers fee income and agent commission on `capture`: Wallet or Payment Processing?
-2. `hold`, `capture` and `release` must be idempotent per `paymentId` (US-13).
-3. Exceptions and API error format: `IllegalStateTransitionException` (409), `DuplicateRequestConflictException` (409), `UnsupportedBillerException` (400/404), `BillerTimeoutException` (handled internally -> UNKNOWN).
-4. Package and entity names. Money type is decided: `com.uni.paylink.Money` in `Payment`. Biller DTOs (`InquiryResult.amountDue`, `BillerPaymentRequest.amount`) still use `BigDecimal`; to be aligned with the adapters in Sprint 1.
+## 7. Agreed with Members 1 and 3
+- `WalletService.hold` takes the total (bill + fee). The wallet writes fee income and agent commission atomically inside `capture(paymentId, CaptureSettlement(fee, agentCommission, agentId), actorId)` (M1 rule L8); Payment Processing builds `CaptureSettlement` from the Fees settings.
+- `hold`, `capture` and `release` are idempotent per `paymentId` (US-13).
+- Packages per ADR-0001; `com.uni.paylink.Money` in `Payment`.
+- Migrations: V2 = wallet fixes and SYSTEM seed (Member 3), V3 = `payments` and `payment_status_history` from section 2.
+
+### Open points
+1. Exceptions and API error format: `IllegalStateTransitionException` (409), `DuplicateRequestConflictException` (409), `UnsupportedBillerException` (400/404), `BillerTimeoutException` (handled internally -> UNKNOWN).
+2. Biller DTOs (`InquiryResult.amountDue`, `BillerPaymentRequest.amount`) use `BigDecimal`; to be aligned with the adapters in Sprint 1.
+3. Before the payment service: `Instant.now()` is still called in three places in `Payment` (constructor, `apply`, `registerRetryAttempt`). Inject a `Clock` so tests are deterministic.
+4. Before the payment service: `retryCount` has no upper bound. The brief allows 3 re-queries (1, 5, 15 min), then reconciliation. Enforce it in the aggregate or in the sweeper?
 
 ## 8. First three TDD tests (Sprint 0 deliverable)
 1. `PaymentStatusTest.allowedTransitionsMatchTheBriefExactly`
 2. `PaymentStatusTest.unknownIsNeverRefundedAutomatically`
 3. `PaymentTest.happyPathWritesOneHistoryEntryPerTransition`
-(All written in `src/test`; commit them failing first to show TDD evidence.)
+All three are in `src/test/java/com/uni/paylink/payment/entity`. They were committed before the code on this branch (`test: add failing tests for payment state transitions`, then `feat: implement payment state machine and Payment aggregate`, then the `style:` cleanup), so they are the TDD evidence for the state machine. A second cycle: `test: update PaymentTest for Money, fingerprint and failure codes` before `feat: use Money, ...`.
