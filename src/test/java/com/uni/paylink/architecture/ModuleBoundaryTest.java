@@ -14,9 +14,9 @@ import org.junit.jupiter.api.Test;
  * Enforces ADR-0001 and ADR-0002.
  *
  * <p>PayLink is a modular monolith: one package per module. A module may import another module's
- * {@code service} and {@code dto}, never its {@code entity}, and there are no cycles between
- * modules. {@code Money} lives at the module root on purpose: it is the shared kernel, so it never
- * creates a module edge.
+ * {@code service} and {@code dto}, never its {@code entity}, {@code repository} or
+ * {@code exception}, and there are no cycles between modules. {@code Money} lives at the module
+ * root on purpose: it is the shared kernel, so it never creates a module edge.
  */
 class ModuleBoundaryTest {
 
@@ -31,13 +31,17 @@ class ModuleBoundaryTest {
             .importPackages("com.uni.paylink");
 
     @Test
-    void entityPackagesAreModulePrivate() {
+    void privatePackagesAreModulePrivate() {
         for (String module : MODULES) {
             ArchRule rule = noClasses()
                     .that().resideOutsideOfPackage(BASE + module + "..")
                     .should().dependOnClassesThat()
-                    .resideInAPackage(BASE + module + ".entity..")
-                    .because("entity is module-private; publish what other modules need in service or dto");
+                    .resideInAnyPackage(
+                            BASE + module + ".entity..",
+                            BASE + module + ".repository..",
+                            BASE + module + ".exception..")
+                    .because("entity, repository and exception are module-private; "
+                            + "publish what other modules need in service or dto");
             rule.check(CLASSES);
         }
     }
