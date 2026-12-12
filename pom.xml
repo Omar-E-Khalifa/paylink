@@ -77,11 +77,16 @@
 			<artifactId>spring-boot-starter-amqp</artifactId>
 		</dependency>
 
-		<!-- Authentication and authorization baseline (NFR-08). The filter chain
-		     permits health and API docs only; business endpoints stay closed. -->
+		<!-- Authentication and authorization (NFR-08). Uses Spring Security's BOM-managed
+		     JOSE/Nimbus JWT library rather than jjwt-jackson so Jackson 2 is not pulled
+		     onto Spring Boot 4's Jackson 3 classpath. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-oauth2-jose</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

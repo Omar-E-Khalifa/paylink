@@ -1,0 +1,190 @@
+package com.uni.paylink.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.uni.paylink.security.AuthenticatedUser;
+import com.uni.paylink.security.JwtService;
+import com.uni.paylink.security.UserRole;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
+import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Integration tests for the stateless JWT filter chain, role-based access rules, Actuator health,
+ * and OpenAPI Bearer security metadata [M3-TST-01][M3-TST-06][M3-TST-07][TECH-03].
+ */
+@SpringBootTest(properties = {
+        "spring.autoconfigure.exclude="
+                + "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,"
+                + "org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration,"
+                + "org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration",
+        "management.health.rabbit.enabled=false"
+})
+@AutoConfigureMockMvc
+@Import(SecurityFilterChainTest.ProbeEndpointsConfig.class)
+class SecurityFilterChainTest {
+
+    // Imported references keep Checkstyle satisfied while documenting the excluded auto-configs.
+    private static final Class<?>[] EXCLUDED = {
+            DataSourceAutoConfiguration.class,
+            HibernateJpaAutoConfiguration.class,
+            FlywayAutoConfiguration.class
+    };
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Test
+    void actuatorHealthIsPublicAndReportsUp() throws Exception {
+        assertThat(EXCLUDED).hasSize(3);
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    @Test
+    void openApiSpecIsPublicAndDeclaresBearerJwtSecurityScheme() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.title").value("PayLink API"))
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.type").value("http"))
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme")
+                        .value("bearer"))
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.bearerFormat")
+                        .value("JWT"));
+    }
+
+    @Test
+    void authEndpointsRemainPublicBeforeTokenIssuance() throws Exception {
+        mockMvc.perform(post("/api/auth/probe"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.publicAuth").value(true));
+    }
+
+    @Test
+    void protectedEndpointRejectsMissingOrInvalidBearerTokenWith401() throws Exception {
+        mockMvc.perform(get("/api/probe/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+
+        mockMvc.perform(get("/api/probe/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer tampered.or.invalid"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    void validJwtPopulatesAuthenticatedUserPrincipal() throws Exception {
+        UUID userId = UUID.randomUUID();
+        String token = jwtService.generateToken(userId, UserRole.CUSTOMER);
+
+        mockMvc.perform(get("/api/probe/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(userId.toString()))
+                .andExpect(jsonPath("$.role").value("CUSTOMER"));
+    }
+
+    @Test
+    void customerAndAgentCannotCallAdminRoutesWhileAdminSucceeds() throws Exception {
+        String customerToken = jwtService.generateToken(UUID.randomUUID(), UserRole.CUSTOMER);
+        String agentToken = jwtService.generateToken(UUID.randomUUID(), UserRole.AGENT);
+        String adminToken = jwtService.generateToken(UUID.randomUUID(), UserRole.ADMIN);
+
+        mockMvc.perform(get("/api/admin/probe")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        mockMvc.perform(get("/api/admin/probe")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + agentToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        mockMvc.perform(get("/api/admin/probe")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.adminOnly").value(true));
+    }
+
+    @Test
+    void methodLevelPreAuthorizeEnforcesSupportAndAdminRoles() throws Exception {
+        String customerToken = jwtService.generateToken(UUID.randomUUID(), UserRole.CUSTOMER);
+        String supportToken = jwtService.generateToken(UUID.randomUUID(), UserRole.SUPPORT);
+
+        mockMvc.perform(get("/api/probe/support-only")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/probe/support-only")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + supportToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.supportAccess").value(true));
+    }
+
+    @Test
+    void passwordEncoderUsesBcryptHashing() {
+        String encoded = passwordEncoder.encode("S3cretPass!");
+        assertThat(encoded).startsWith("$2");
+        assertThat(passwordEncoder.matches("S3cretPass!", encoded)).isTrue();
+        assertThat(passwordEncoder.matches("WrongPass", encoded)).isFalse();
+    }
+
+    @TestConfiguration
+    static class ProbeEndpointsConfig {
+
+        @RestController
+        static class ProbeController {
+
+            @PostMapping("/api/auth/probe")
+            Map<String, Object> publicAuthProbe() {
+                return Map.of("publicAuth", true);
+            }
+
+            @GetMapping("/api/probe/me")
+            Map<String, Object> currentPrincipal(
+                    @AuthenticationPrincipal AuthenticatedUser user) {
+                return Map.of(
+                        "userId", user.userId().toString(),
+                        "role", user.role().name());
+            }
+
+            @GetMapping("/api/admin/probe")
+            Map<String, Object> adminRouteProbe() {
+                return Map.of("adminOnly", true);
+            }
+
+            @PreAuthorize("hasAnyRole('SUPPORT','ADMIN')")
+            @GetMapping("/api/probe/support-only")
+            Map<String, Object> supportMethodProbe() {
+                return Map.of("supportAccess", true);
+            }
+        }
+    }
+}
