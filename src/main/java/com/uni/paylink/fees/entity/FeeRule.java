@@ -52,6 +52,34 @@ public class FeeRule {
     protected FeeRule() {
     }
 
+    /** A new rule, used by the admin service (US-21). The shape is checked before this call. */
+    public static FeeRule create(String serviceCode, FeeStrategyType strategy,
+            BigDecimal fixedAmount, BigDecimal percentage, BigDecimal minFee,
+            BigDecimal thresholdAmount, BigDecimal atOrBelowFee, BigDecimal aboveFee) {
+        FeeRule rule = new FeeRule();
+        rule.id = UUID.randomUUID();
+        rule.serviceCode = serviceCode;
+        rule.update(strategy, fixedAmount, percentage, minFee, thresholdAmount, atOrBelowFee,
+                aboveFee);
+        return rule;
+    }
+
+    /**
+     * Replaces every parameter, so the unused ones of the previous strategy are cleared as well.
+     * Only the admin service calls this; the database CHECK is the last guard against a mixed row.
+     */
+    public void update(FeeStrategyType strategy, BigDecimal fixedAmount, BigDecimal percentage,
+            BigDecimal minFee, BigDecimal thresholdAmount, BigDecimal atOrBelowFee,
+            BigDecimal aboveFee) {
+        this.strategy = strategy;
+        this.fixedAmount = fixedAmount;
+        this.percentage = percentage;
+        this.minFee = minFee;
+        this.thresholdAmount = thresholdAmount;
+        this.atOrBelowFee = atOrBelowFee;
+        this.aboveFee = aboveFee;
+    }
+
     public static FeeRule fixed(String serviceCode, BigDecimal amount) {
         FeeRule rule = new FeeRule();
         rule.id = UUID.randomUUID();
