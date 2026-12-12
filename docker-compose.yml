@@ -10,6 +10,13 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      # Needs curl in the runtime image (see Dockerfile). Compose --wait and CI rely on this.
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
 
   db:
     image: postgres:16
