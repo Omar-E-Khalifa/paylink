@@ -31,6 +31,8 @@ module-private; `dto` and `service` are the published surface. `ModuleBoundaryTe
   level. `POST /auth/me/verification` is the upgrade to VERIFIED, not the first verification.
 - Passwords are BCrypt hashes only (`password_hash`, added by V2.1). A wrong password and a blocked
   account return the same `InvalidCredentialsException`, so accounts cannot be enumerated.
+- Name, phone and email are required (US-01), and a rejected body answers **400 with the list of
+  fields** (`ValidationError`) before anything is created. The phone is normalised and unique.
 - Role management is **who exists with which role**. `users.user_type` is immutable: it is part of
   the wallet foreign key, and the brief has no promote/demote operation. `POST /admin/accounts`
   creates agents and staff; `GET /admin/accounts` lists them. Both require the ADMIN role.
@@ -52,6 +54,11 @@ module-private; `dto` and `service` are the published surface. `ModuleBoundaryTe
   simply produces no fee entry (a promoted payment books only CAPTURE).
 - `hold`, `capture` and `release` are idempotent per payment id, and `topUp` per
   `(wallet_id, reference)` (the partial unique index from V2.1 backs the application check).
+- **Agent cash top-up** (US-04): `topUpAsAgent(customerUserId, ...)` credits only a CUSTOMER wallet
+  and records the agent in `created_by`. The agent never sends a wallet id, so one customer's ledger
+  cannot be confused with another's.
+- Transaction history returns amount, date, type and **status** (US-03); every ledger row is
+  `POSTED`, because the ledger is append-only and an existing row has already been applied.
 
 ## Fees and commissions
 
@@ -66,6 +73,13 @@ module-private; `dto` and `service` are the published surface. `ModuleBoundaryTe
   books it on capture (`COMMISSION_PAYOUT` and `COMMISSION_CREDIT`), so no money is created (L8).
 - Fee lookup is by **service code**, not by biller id, so fees do not depend on the catalog
   module. Biller Catalog seeds the same codes.
+- **Admin configuration (US-21)**: `GET/POST/PUT /admin/fees` and `GET /admin/fees/{code}/changes`
+  change a fee and list its history. `PUT /admin/limits/{level}` changes a daily limit. Every write
+  saves a row in `fee_rule_changes` / `limit_rule_changes` with the author and the before/after
+  values, so no rule moves silently. A mixed or negative shape is rejected before the database
+  CHECK, and the change applies to the next quote, i.e. to new payments.
+- `LimitService.dailyLimit(level)` is the published read for Payment Processing: 5,000.00 for BASIC
+  and 30,000.00 for VERIFIED, both changeable without a deployment (US-05).
 
 ## Migrations
 
@@ -77,6 +91,7 @@ Numbering follows the V2 series agreed after the V1 forward promises:
 | `V2_2__catalog.sql` | Member 2 | billers, biller_services, biller_fields |
 | `V2_3__payments.sql` | Member 2 | payments, payment_status_history, ledger payment FK, retry_of |
 | `V2_4__fees.sql` | Member 1 | fee_rules, fee_promotions and their seed rows |
+| `V2_5__fee_and_limit_changes.sql` | Member 1 | fee/limit audit tables and the seeded daily limits |
 
 V1 stays untouched; every correction is an ALTER in V2.1.
 
@@ -98,12 +113,20 @@ are exercised locally as in CI. `DatabaseTest` is the shared base.
 | Percentage fee | `FeeServiceTest.mobileIsOnePointFivePercentWithAMinimumOfOnePound` |
 | Promotion fee | `FeeServiceTest.anOpenPromotionWindowMakesTheServiceFree` |
 | Agent commission | `FeeServiceTest.mobileIsOnePointFivePercentWithAMinimumOfOnePound` and the capture test |
+| Required fields and phone (US-01) | `RegisterRequestTest` |
+| Status in history (US-03) | `WalletServiceImplTest.topUpWritesALedgerEntryAndRaisesTheAvailableBalance` |
+| Agent cash top-up (US-04) | `WalletServiceImplTest.anAgentCashTopUpCreditsTheCustomerAndNotTheAgent` |
+| Admin changes a fee and it is recorded (US-21) | `FeeAdminServiceTest` |
+| Admin changes a limit and it is recorded (US-21) | `LimitServiceTest` |
 
 ## Open items for the team
 
 1. ADR-0001 revision for `controller`, `enums` and `strategy` (the code follows this note).
-2. ADR-0003 revision for the V2 series numbering (`V2_1` ... `V2_4`).
+2. ADR-0003 revision for the V2 series numbering (`V2_1` ... `V2_5`).
 3. JWT issuing and validation (security owner): login must return the token and the filter must use
-   the user id as the principal name, which `CurrentUser` already expects.
+   the user id as the principal name, which `CurrentUser` already expects. The ADMIN/AGENT checks
+   (`@PreAuthorize`) only become real when the filter maps `users.user_type` to authorities.
 4. `V2_3` must add `ledger_entries.payment_id` as a foreign key. Wallet tests then need a payment
    fixture, because a hold may not reference a missing payment.
+5. Payment Processing should call `LimitService.dailyLimit(level)` (Basic 5,000 / Verified 30,000)
+   when it enforces the daily limit, and `FeeService.quote` when it quotes a bill.

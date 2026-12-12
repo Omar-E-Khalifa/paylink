@@ -45,6 +45,8 @@ A payment has at most one HOLD, and then at most one of CAPTURE or RELEASE.
 
 Top-up: the same `reference` in the same wallet with the same amount is a no-op (a retried confirmation credits once); the same reference in the same wallet with a different amount throws `TopUpConflictException`. Another wallet may reuse the same reference, because the V2.1 unique index is on `(wallet_id, reference)` for `TOP_UP` entries.
 
+An **agent cash top-up** is the same TOP_UP entry: the customer's wallet is credited and `created_by` is the agent, which is the audit trail for the cash. Only a CUSTOMER wallet can be credited this way; a staff or agent wallet is refused (`WalletNotFoundException`).
+
 A **capture** books the fee settlement (FEE_INCOME, COMMISSION_PAYOUT, COMMISSION_CREDIT) in the same transaction as the CAPTURE entry. Repeating a capture is a no-op, so a retried callback or job never posts the fee twice. The commission is calculated by the Fees module (configuration, 40% by default) and only booked here; the wallet rejects `commission > fee` and a positive commission without an `agentId`.
 
 An **Unknown** payment keeps its hold. Neither capture nor release is called until the payment is Completed or Failed (A-11). This rule belongs to the payment module (Member 2), but the wallet must not offer a shortcut that does it automatically.
@@ -75,19 +77,20 @@ INSERT INTO wallets (id, user_id, user_type)
 
 - Each service method is `@Transactional` and starts by locking the wallet row (`PESSIMISTIC_WRITE`).
 - `capture` and `release` find the wallet through the HOLD entry of the payment, then lock that wallet.
-- Lock only one wallet per transaction in Sprint 1. When Sprint 2 credits the agent wallet and the PayLink wallet on capture, lock wallets in ascending id order to avoid deadlocks.
+- When one transaction touches more than one wallet (capture: customer, PayLink income, agent), it locks them in ascending id order, so two captures can never deadlock on the same pair. This is live in Sprint 1 because capture already books the fee settlement.
 
 ## 6. Test map
 
 | Rule | Test | Where / when |
 |---|---|---|
 | Type table (L3, L4) | `LedgerEntryTypeTest` | runs now |
-| hold moves available to held | `WalletServiceTddSkeletonTest.holdMovesAmountFromAvailableToHeld` | skeleton now, Sprint 1 |
-| release restores once | `...releaseReturnsTheWholeHoldToAvailable` | skeleton now, Sprint 1 |
-| no negative (L6) | `...holdAboveAvailableIsRejectedAndNothingChanges` | skeleton now, Sprint 1 |
-| top-up creates entry; same reference twice credits once | Sprint 1 |  |
-| capture finalizes hold | Sprint 1 |  |
-| repeated hold/capture/release (section 3) | Sprint 1 |  |
-| two parallel payments, balance covers one | Sprint 2 integration test, parallel threads |  |
-| commission is paid from the fee (L8) | `LedgerEntryTypeTest.agentCommissionIsPaidFromTheFeeAndCreatesNoMoney` | runs now |
+| hold moves available to held | `WalletServiceImplTest.holdMovesTheAmountFromAvailableToHeld` | Sprint 1 |
+| release restores once | `WalletServiceImplTest.releaseReturnsTheWholeHoldToAvailableOnceOnly` | Sprint 1 |
+| no negative (L6) | `WalletServiceImplTest.holdAboveTheAvailableBalanceIsRejectedAndNothingChanges` | Sprint 1 |
+| top-up creates entry; same reference twice credits once | `WalletServiceImplTest.topUpWritesALedgerEntryAndRaisesTheAvailableBalance`, `topUpWithTheSameReferenceCreditsOnce` | Sprint 1 |
+| agent cash top-up credits the customer | `WalletServiceImplTest.anAgentCashTopUpCreditsTheCustomerAndNotTheAgent` | Sprint 1 |
+| capture finalizes hold | `WalletServiceImplTest.captureFinalisesTheHoldAndBooksTheFeeSettlement` | Sprint 1 |
+| repeated hold/capture/release (section 3) | `WalletServiceImplTest.captureIsIdempotentSoTheFeeIsNeverBookedTwice`, `releaseReturnsTheWholeHoldToAvailableOnceOnly`, `releaseAfterCaptureIsRejected` | Sprint 1 |
+| two parallel payments, balance covers one | `WalletServiceImplTest.twoConcurrentHoldsCannotOverdrawTheWallet` | Sprint 1 (parallel threads) |
+| commission is paid from the fee (L8) | `LedgerEntryTypeTest.agentCommissionIsPaidFromTheFeeAndCreatesNoMoney` and `WalletServiceImplTest.captureFinalisesTheHoldAndBooksTheFeeSettlement` | runs now / Sprint 1 |
 | every movement has an audit record (L5, L7) | Sprint 3 |  |

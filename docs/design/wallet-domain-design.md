@@ -59,9 +59,10 @@ Code: `wallet/service/WalletService.java`. Summary:
 
 | Method | Purpose |
 |---|---|
-| `UUID createWallet(UUID userId)` | Registration. Returns existing wallet if there is one. |
+| `UUID createWallet(UUID userId, UserType userType)` | Registration. Returns existing wallet if there is one. The caller supplies the type so the wallet never reads `users`. |
 | `UUID getWalletId(UUID userId)` | Lets controllers use the logged-in user instead of a client-sent wallet id. |
 | `void topUp(walletId, Money, reference, reason, actorId)` | TOP_UP entry. Idempotent per `reference`. |
+| `void topUpAsAgent(customerUserId, Money, reference, reason, agentId)` | Cash top-up (US-04) into a CUSTOMER wallet; the agent is the ledger actor. |
 | `void hold(walletId, paymentId, Money, actorId)` | HOLD entry. Throws `InsufficientFundsException`. |
 | `void capture(paymentId, CaptureSettlement, actorId)` | CAPTURE entry plus the fee settlement. Wallet and amount come from the hold. |
 | `void release(paymentId, actorId)` | RELEASE entry. |
@@ -96,7 +97,7 @@ Not in the Sprint 1 interface, added in Sprint 2 when needed: `refund(paymentId,
 Three layers, because money is the most expensive thing to get wrong (NFR-01):
 
 1. **Service check.** `hold` reads `available` and throws `InsufficientFundsException` if `available < amount`.
-2. **Row lock.** Every operation first runs `SELECT ... FOR UPDATE` on the wallet row (JPA `PESSIMISTIC_WRITE`) inside the transaction. Two parallel holds on the same wallet run one after the other, so the second one sees the first one's entry. This is Hard Case 4 (tested in Sprint 2 with parallel threads).
+2. **Row lock.** Every operation first runs `SELECT ... FOR UPDATE` on the wallet row (JPA `PESSIMISTIC_WRITE`) inside the transaction. Two parallel holds on the same wallet run one after the other, so the second one sees the first one's entry. This is Hard Case 4 (tested in Sprint 1 with parallel threads: `WalletServiceImplTest.twoConcurrentHoldsCannotOverdrawTheWallet`).
 3. **Database check.** `CHECK (available_after >= 0 AND held_after >= 0)` on each ledger row; a bug in 1 and 2 still cannot commit a negative balance.
 
 Other guards: amounts must be positive; there is no update or delete on `ledger_entries` (only insert).
