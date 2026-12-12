@@ -49,6 +49,8 @@ class WalletServiceImplTest extends DatabaseTest {
         assertEquals(1, history.size());
         assertEquals(LedgerEntryType.TOP_UP, history.get(0).type());
         assertEquals(egp("500.00"), history.get(0).amount());
+        assertEquals(LedgerEntryView.POSTED, history.get(0).status(),
+                "US-03: every history row carries its status");
     }
 
     @Test
@@ -217,13 +219,44 @@ class WalletServiceImplTest extends DatabaseTest {
         };
     }
 
+    @Test
+    void anAgentCashTopUpCreditsTheCustomerAndNotTheAgent() {
+        UserView customer = customer();
+        UserView agent = accounts.createAccount(request("Cash Agent"), UserType.AGENT);
+
+        wallets.topUpAsAgent(customer.id(), egp("250.00"), reference(), "Agent cash", agent.id());
+
+        UUID customerWallet = wallets.getWalletId(customer.id());
+        assertEquals(egp("250.00"), wallets.getAvailableBalance(customerWallet));
+        assertEquals(LedgerEntryType.TOP_UP,
+                wallets.getTransactionHistory(customerWallet).get(0).type());
+        assertEquals(Money.ZERO, wallets.getAvailableBalance(wallets.getWalletId(agent.id())),
+                "the cash is the customer's money; the agent only performed the top-up");
+    }
+
+    @Test
+    void anAgentCannotCashTopUpAnotherAgentsWallet() {
+        UserView agent = accounts.createAccount(request("Agent One"), UserType.AGENT);
+        UserView otherAgent = accounts.createAccount(request("Agent Two"), UserType.AGENT);
+
+        assertThrows(WalletNotFoundException.class,
+                () -> wallets.topUpAsAgent(otherAgent.id(), egp("10.00"), reference(), "Cash",
+                        agent.id()));
+        assertEquals(Money.ZERO, wallets.getAvailableBalance(wallets.getWalletId(otherAgent.id())));
+    }
+
     private UserView customer() {
         return accounts.register(request("Wallet Owner"));
     }
 
     private static RegisterRequest request(String name) {
         String email = "wallet-" + UUID.randomUUID() + "@example.com";
-        return new RegisterRequest(name, email, null, "password123");
+        return new RegisterRequest(name, email, phone(), "password123");
+    }
+
+    private static String phone() {
+        return "+2010" + String.format("%08d",
+                Math.abs(UUID.randomUUID().getLeastSignificantBits() % 100_000_000L));
     }
 
     private static String reference() {

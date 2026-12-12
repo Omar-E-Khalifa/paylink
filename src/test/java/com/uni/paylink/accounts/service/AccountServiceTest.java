@@ -85,6 +85,11 @@ class AccountServiceTest extends DatabaseTest {
     private static RegisterRequest request(String name) {
         String email = name.toLowerCase().replace(" ", ".") + "-"
                 + UUID.randomUUID() + "@example.com";
-        return new RegisterRequest(name, email, null, "password123");
+        return new RegisterRequest(name, email, phone(), "password123");
+    }
+
+    private static String phone() {
+        return "+2010" + String.format("%08d",
+                Math.abs(UUID.randomUUID().getLeastSignificantBits() % 100_000_000L));
     }
 }

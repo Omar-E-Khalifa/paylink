@@ -77,6 +77,16 @@ public class WalletServiceImpl implements WalletService {
     }
 
     @Override
+    public void topUpAsAgent(UUID customerUserId, Money amount, String reference, String reason,
+            UUID agentId) {
+        Objects.requireNonNull(customerUserId, "customerUserId");
+        Wallet wallet = wallets.findByUserId(customerUserId)
+                .filter(found -> found.getUserType() == UserType.CUSTOMER)
+                .orElseThrow(() -> WalletNotFoundException.forUser(customerUserId));
+        topUp(wallet.getId(), amount, reference, reason, agentId);
+    }
+
+    @Override
     public void hold(UUID walletId, UUID paymentId, Money amount, UUID actorId) {
         requirePositive(amount);
         Objects.requireNonNull(paymentId, "paymentId");
@@ -177,7 +187,8 @@ public class WalletServiceImpl implements WalletService {
         }
         return entries.findByWalletIdOrderByIdDesc(walletId, PageRequest.of(0, HISTORY_LIMIT)).stream()
                 .map(entry -> new LedgerEntryView(entry.getId(), entry.getEntryType(), entry.getAmount(),
-                        entry.getReason(), entry.getPaymentId(), entry.getCreatedAt()))
+                        entry.getReason(), entry.getPaymentId(), entry.getCreatedAt(),
+                        LedgerEntryView.POSTED))
                 .toList();
     }
 

@@ -60,6 +60,20 @@ public interface WalletService {
     void topUp(UUID walletId, Money amount, String reference, String reason, UUID actorId);
 
     /**
+     * Agent cash top-up (US-04): the agent collected cash and it goes into the customer's wallet.
+     *
+     * <p>The customer is identified by user id, not by wallet id: the agent never chooses whose
+     * ledger to touch, and only a CUSTOMER wallet can be credited this way. The ledger records the
+     * agent as the actor, which is the audit trail for the cash.
+     *
+     * @param customerUserId the customer whose wallet is credited
+     * @param reference idempotency key of this top-up, unique per wallet
+     * @throws WalletNotFoundException if the user has no wallet or is not a customer
+     */
+    void topUpAsAgent(UUID customerUserId, Money amount, String reference, String reason,
+            UUID agentId);
+
+    /**
      * Reserves the payment total (bill amount + fee) before the biller is called.
      * Moves amount from available to held and writes a HOLD entry linked to paymentId.
      *
