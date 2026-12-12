@@ -15,6 +15,8 @@
 	<description>PayLink bill-payment and wallet backend</description>
 	<properties>
 		<java.version>17</java.version>
+		<!-- ArchUnit is not managed by the Boot BOM. 1.3.x is the line that reads Java 17 bytecode. -->
+		<archunit.version>1.3.0</archunit.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -35,6 +37,16 @@
 			<artifactId>postgresql</artifactId>
 			<scope>runtime</scope>
 		</dependency>
+		<!-- Boot 4 splits auto-configuration per technology: this module wires Flyway
+		     and brings flyway-core. The PostgreSQL dialect ships separately. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-flyway</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-database-postgresql</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-actuator-test</artifactId>
@@ -48,6 +60,40 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webmvc-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+
+		<!-- OpenAPI spec + Swagger UI (TECH-03). 3.x targets Spring Boot 4;
+		     springdoc is not managed by the Boot BOM, so the version is pinned. -->
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<version>3.2.1</version>
+		</dependency>
+
+		<!-- Spring AMQP: wired but unused until the broker evolution (ADR-0004). -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-amqp</artifactId>
+		</dependency>
+
+		<!-- Authentication and authorization baseline (NFR-08). The filter chain
+		     permits health and API docs only; business endpoints stay closed. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+
+		<!-- Enforces the module boundaries in ADR-0001/0002. Architecture tests, not unit tests. -->
+		<dependency>
+			<groupId>com.tngtech.archunit</groupId>
+			<artifactId>archunit-junit5</artifactId>
+			<version>${archunit.version}</version>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
