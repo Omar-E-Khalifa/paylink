@@ -1,4 +1,4 @@
-package com.uni.paylink.payment.service;
+package com.uni.paylink.payment.repository;
 
 import com.uni.paylink.payment.entity.Payment;
 import com.uni.paylink.payment.entity.PaymentStatus;

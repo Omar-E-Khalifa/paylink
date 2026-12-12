@@ -1,6 +1,6 @@
 package com.uni.paylink.integration.dto;
 
-import java.math.BigDecimal;
+import com.uni.paylink.Money;
 import java.util.Map;
 
 /**
@@ -9,7 +9,7 @@ import java.util.Map;
  * amount is the BILL amount in EGP (not including PayLink's fee).
  */
 public record BillerPaymentRequest(String paymentReference, BillerCode biller,
-                                   Map<String, String> fields, BigDecimal amount) {
+                                   Map<String, String> fields, Money amount) {
     public BillerPaymentRequest {
         fields = Map.copyOf(fields);
     }

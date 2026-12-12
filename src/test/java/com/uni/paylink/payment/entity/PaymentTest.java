@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.uni.paylink.Money;
-import com.uni.paylink.integration.dto.FailureReason;
 import com.uni.paylink.payment.exception.DuplicateRequestConflictException;
 import com.uni.paylink.payment.exception.IllegalStateTransitionException;
 import java.math.BigDecimal;
@@ -104,9 +103,9 @@ class PaymentTest {
     void failedStoresStableCodeAndMessageThenRefunded() {
         Payment p = sentPayment();
         p.fail(PaymentStatus.FAILED, TransitionSource.BILLER_RESPONSE,
-                FailureReason.AMOUNT_EXCEEDS_BILL);
+                "AMOUNT_EXCEEDS_BILL", "Amount exceeds the bill amount");
         assertEquals("AMOUNT_EXCEEDS_BILL", p.getFailureCode());
-        assertEquals(FailureReason.AMOUNT_EXCEEDS_BILL.message(), p.getFailureMessage());
+        assertEquals("Amount exceeds the bill amount", p.getFailureMessage());
         p.transitionTo(PaymentStatus.REFUNDED, TransitionSource.WALLET, "hold released");
         assertTrue(p.getStatus().isFinal());
     }

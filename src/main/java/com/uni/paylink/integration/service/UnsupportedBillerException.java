@@ -1,4 +1,4 @@
-package com.uni.paylink.integration.exception;
+package com.uni.paylink.integration.service;
 
 import com.uni.paylink.integration.dto.BillerCode;
 

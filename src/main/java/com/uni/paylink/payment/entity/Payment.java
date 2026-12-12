@@ -1,7 +1,6 @@
 package com.uni.paylink.payment.entity;
 
 import com.uni.paylink.Money;
-import com.uni.paylink.integration.dto.FailureReason;
 import com.uni.paylink.payment.exception.DuplicateRequestConflictException;
 import com.uni.paylink.payment.exception.IllegalStateTransitionException;
 import java.time.Instant;
@@ -115,12 +114,6 @@ public class Payment {
         this.failureCode = code;
         this.failureMessage = message;
         return entry;
-    }
-
-    /** Convenience for biller refusals: the code is the FailureReason name. */
-    public PaymentStatusHistory fail(PaymentStatus target, TransitionSource source,
-                                     FailureReason reason) {
-        return fail(target, source, reason.name(), reason.message());
     }
 
     private PaymentStatusHistory apply(PaymentStatus target, TransitionSource source,

@@ -1,7 +1,6 @@
 package com.uni.paylink.integration.service;
 
 import com.uni.paylink.integration.dto.BillerCode;
-import com.uni.paylink.integration.exception.UnsupportedBillerException;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;

@@ -1,12 +1,12 @@
 package com.uni.paylink.integration.dto;
 
-import java.math.BigDecimal;
+import com.uni.paylink.Money;
 
-/** amountDue is always in EGP (pounds) with 2 decimals, whatever the biller uses internally. */
-public record InquiryResult(boolean found, BigDecimal amountDue, String billerReference,
+/** amountDue is always in EGP (pounds) whatever the biller uses internally. */
+public record InquiryResult(boolean found, Money amountDue, String billerReference,
                             FailureReason reason, String rawCode) {
 
-    public static InquiryResult found(BigDecimal amountDue, String billerReference) {
+    public static InquiryResult found(Money amountDue, String billerReference) {
         return new InquiryResult(true, amountDue, billerReference, null, null);
     }
 

@@ -1,6 +1,6 @@
 # Payment & Integration Foundation (Sprint 0, Member 2)
 
-Status: draft for the end-of-Sprint-0 meeting. Packages follow ADR-0001: `com.uni.paylink.<module>.{dto,entity,service}`, plus `exception` in `payment` and `integration` (proposed addition to ADR-0001). `PaymentRepository` is a port and lives in `payment/service`. `Money` stays at `com.uni.paylink.Money`.
+Status: draft for the end-of-Sprint-0 meeting. Packages follow ADR-0001: `com.uni.paylink.<module>.{dto,entity,service}`, plus the module-internal `repository` and `exception` packages from the ADR revisions. `PaymentRepository` is a persistence port and lives in `payment/repository`. `Money` stays at `com.uni.paylink.Money`.
 
 ## 1. Payment state machine
 
@@ -50,7 +50,7 @@ version is the optimistic lock (`@Version` in the persistence mapping). Two writ
 
 Money: `Payment` uses `com.uni.paylink.Money` (scale 2, HALF_UP, the same type `WalletService.hold` takes), so the rounding rule lives in one place. `totalAmount = billAmount.add(fee)`.
 
-Failures: `failureCode` is a stable code (the `FailureReason` name for biller refusals, or a rule code for rejections) so the SMS text can be chosen from it; `failureMessage` is the customer-facing text. FAILED and REJECTED are only reachable through `Payment.fail(...)`, which records both. `fail(target, source, FailureReason)` is a shortcut for biller refusals (code = enum name, message = `FailureReason.message()`). `Payment` imports only `integration.dto`, the integration module's public contract; dependencies go payment -> integration only, and ModuleBoundaryTest forbids only another module's `entity` and `repository`.
+Failures: `failureCode` is a stable code (the `FailureReason` name for biller refusals, or a rule code for rejections) so the SMS text can be chosen from it; `failureMessage` is the customer-facing text. FAILED and REJECTED are only reachable through `Payment.fail(target, source, code, message)`, which records both. The Payment Processing service maps a biller's `FailureReason` into the code and message, so the aggregate imports no integration types and there is no payment -> integration edge from `Payment` (ADR-0002).
 
 Retries: `scheduleRetry(...)` and `registerRetryAttempt()` are only valid in UNKNOWN; leaving UNKNOWN clears `nextRetryAt`. The Sprint 2 sweeper reads `findByStatusAndNextRetryAtBefore(UNKNOWN, now)`.
 
@@ -121,7 +121,7 @@ public interface BillerAdapter {
 - `BillerAdapterRegistry` (Factory) selects the adapter by `BillerCode`. It is a plain class in Sprint 0; Spring wiring (`@Component`, injected `List<BillerAdapter>`, refusing two adapters with the same code) comes in Sprint 1 with the first adapter.
 - Timeout (10 s) and Unknown retries (1, 5, 15 min, Command pattern) are handled by Payment Processing, not by adapters. On network timeout an adapter returns `BillerResult.timeout()`.
 - Async results go through `BillerCallbackHandler`; Payment Processing ignores duplicates and logs them.
-- All amounts crossing this interface are EGP `BigDecimal` with 2 decimals. Unit conversion (e.g. piasters in ElectroCo v2) stays inside the adapter.
+- All amounts crossing this interface are `com.uni.paylink.Money` in EGP, the same type Wallet and Payment use. Unit conversion (e.g. piasters in ElectroCo v2) stays inside the adapter.
 
 ## 4. Biller contracts (what each adapter hides)
 
@@ -145,7 +145,7 @@ The mock billers in `mock-billers/` implement these behaviours (see its README a
 | TIMEOUT | SENT_TO_BILLER -> UNKNOWN, hold stays, schedule re-queries |
 
 ## 5. DTOs
-`InquiryRequest(biller, fields)`, `InquiryResult(found, amountDue, billerReference, reason, rawCode)`, `BillerPaymentRequest(paymentReference, biller, fields, amount)`, `BillerResult(status, billerReference, reason, rawCode)`. `FailureReason` enum is shared by all adapters.
+`InquiryRequest(biller, fields)`, `InquiryResult(found, amountDue, billerReference, reason, rawCode)`, `BillerPaymentRequest(paymentReference, biller, fields, amount)`, `BillerResult(status, billerReference, reason, rawCode)`. `FailureReason` enum is shared by all adapters. `amountDue` and `amount` are `Money` (EGP), the same type the wallet and the payment aggregate take.
 
 ## 6. Events (proposal for the meeting)
 `PaymentCompleted`, `PaymentFailed`, `PaymentUnknown`, `PaymentRefunded`, each with `paymentId, reference, customerId, amount, reason, occurredAt`. Consumed by Notifications and Reconciliation via RabbitMQ.
@@ -158,7 +158,7 @@ The mock billers in `mock-billers/` implement these behaviours (see its README a
 
 ### Open points
 1. Exceptions and API error format: `IllegalStateTransitionException` (409), `DuplicateRequestConflictException` (409), `UnsupportedBillerException` (400/404), `BillerTimeoutException` (handled internally -> UNKNOWN).
-2. Biller DTOs (`InquiryResult.amountDue`, `BillerPaymentRequest.amount`) use `BigDecimal`; to be aligned with the adapters in Sprint 1.
+2. Resolved: biller DTOs (`InquiryResult.amountDue`, `BillerPaymentRequest.amount`) now use `Money`, so the contract is fixed before the first adapter is written.
 3. Before the payment service: `Instant.now()` is still called in three places in `Payment` (constructor, `apply`, `registerRetryAttempt`). Inject a `Clock` so tests are deterministic.
 4. Before the payment service: `retryCount` has no upper bound. The brief allows 3 re-queries (1, 5, 15 min), then reconciliation. Enforce it in the aggregate or in the sweeper?
 
