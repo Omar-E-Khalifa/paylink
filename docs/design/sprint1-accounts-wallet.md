@@ -1,0 +1,109 @@
+# Sprint 1 — Accounts, Wallet and Fees (Member 1)
+
+Scope: the three modules Member 1 owns in Sprint 1, implemented on branch
+`feature/sprint1-accounts-wallet`. This note records the decisions that the code and the migrations
+follow; the rules themselves stay in `ledger-rules.md` and `wallet-domain-design.md`.
+
+## Modules and packages
+
+```
+accounts/   controller, dto, entity, enums, repository, service
+wallet/     controller, dto, entity, repository, service
+fees/       controller, dto, entity, repository, service, strategy
+```
+
+`UserType` (CUSTOMER, AGENT, SUPPORT, ADMIN, AUDITOR, SYSTEM) moved to the shared kernel
+(`com.uni.paylink`) next to `Money`: accounts stores it, wallet copies it into `wallets`, and the
+future security module turns it into an authority. It is the only way to keep the wallet from
+depending on accounts, which would be a module cycle.
+
+`controller`, `enums` and `strategy` are additions to the ADR-0001 package shape, so ADR-0001 needs
+a one-paragraph revision. `entity`, `repository`, `exception`, `enums` and `strategy` are
+module-private; `dto` and `service` are the published surface. `ModuleBoundaryTest` now includes
+`accounts` and the extra private packages.
+
+## Accounts
+
+- Registration (US-01) creates the `users` row and the wallet in **one transaction**. The wallet
+  gets the user type from the caller, so it never reads `users`; the composite foreign key
+  `(user_id, user_type) -> users (id, user_type)` rejects a wrong value.
+- `verification_level` is **BASIC at registration** because V1 requires every customer to have a
+  level. `POST /auth/me/verification` is the upgrade to VERIFIED, not the first verification.
+- Passwords are BCrypt hashes only (`password_hash`, added by V2.1). A wrong password and a blocked
+  account return the same `InvalidCredentialsException`, so accounts cannot be enumerated.
+- Role management is **who exists with which role**. `users.user_type` is immutable: it is part of
+  the wallet foreign key, and the brief has no promote/demote operation. `POST /admin/accounts`
+  creates agents and staff; `GET /admin/accounts` lists them. Both require the ADMIN role.
+- Login currently returns the account view. Issuing the JWT is the security owner's Sprint 1 task;
+  the controllers already take the user id from the authenticated principal, which is the token
+  subject.
+
+## Wallet
+
+- `WalletService.createWallet` now takes `(userId, userType)`. The signature change is what removes
+  the accounts dependency described above.
+- Every operation locks the wallet row (`SELECT ... FOR UPDATE`) and computes the new balances in
+  the application from `LedgerEntryType.availableDelta / heldDelta`, then writes one immutable row
+  with `available_after` and `held_after`. The current balance is the newest row; the CHECK
+  constraints make a negative balance impossible even if the application has a bug.
+- Capture locks up to three wallets (customer, income, agent) in sorted id order, so two captures
+  cannot deadlock. Idempotency is checked after the lock: a second capture is a no-op.
+- Zero amounts are not written: the ledger requires `amount > 0`, so a zero fee or zero commission
+  simply produces no fee entry (a promoted payment books only CAPTURE).
+- `hold`, `capture` and `release` are idempotent per payment id, and `topUp` per
+  `(wallet_id, reference)` (the partial unique index from V2.1 backs the application check).
+
+## Fees and commissions
+
+- `fee_rules` holds one row per service with its strategy (`FIXED`, `PERCENTAGE`, `TIERED`) and
+  that strategy's parameters; `fee_promotions` holds campaign windows. The brief's table is seeded
+  by V2.4: electricity 2.50, water 2.50, mobile 1.5% with a 1.00 minimum, internet 2.00 up to
+  200.00 and 4.00 above.
+- Strategy pattern: `FixedFeeStrategy`, `PercentageFeeStrategy`, `TieredFeeStrategy`, and
+  `PromotionFeeStrategy` as a decorator that overrides the base fee while a window is open. A new
+  pricing model is a class plus a strategy value, not a branch in the service.
+- Agent commission is 40% of the fee, configured as `paylink.fees.commission-rate`. The wallet
+  books it on capture (`COMMISSION_PAYOUT` and `COMMISSION_CREDIT`), so no money is created (L8).
+- Fee lookup is by **service code**, not by biller id, so fees do not depend on the catalog
+  module. Biller Catalog seeds the same codes.
+
+## Migrations
+
+Numbering follows the V2 series agreed after the V1 forward promises:
+
+| File | Owner | Content |
+|---|---|---|
+| `V2_1__accounts_wallet.sql` | Member 1 | password hash, AUDITOR, SYSTEM wallet, per-wallet top-up reference |
+| `V2_2__catalog.sql` | Member 2 | billers, biller_services, biller_fields |
+| `V2_3__payments.sql` | Member 2 | payments, payment_status_history, ledger payment FK, retry_of |
+| `V2_4__fees.sql` | Member 1 | fee_rules, fee_promotions and their seed rows |
+
+V1 stays untouched; every correction is an ALTER in V2.1.
+
+## Tests
+
+The Sprint 1 tests run against a **real PostgreSQL** started by the test JVM
+(`io.zonky.test:embedded-postgres`), so Flyway, the append-only trigger and the CHECK constraints
+are exercised locally as in CI. `DatabaseTest` is the shared base.
+
+| Requirement | Test |
+|---|---|
+| Registration creates wallet | `AccountServiceTest.registrationCreatesTheWalletInTheSameTransaction` |
+| Top-up creates ledger entry | `WalletServiceImplTest.topUpWritesALedgerEntryAndRaisesTheAvailableBalance` |
+| Hold reduces available | `holdMovesTheAmountFromAvailableToHeld` |
+| Release restores available | `releaseReturnsTheWholeHoldToAvailableOnceOnly` |
+| Capture finalises the hold | `captureFinalisesTheHoldAndBooksTheFeeSettlement` |
+| Available cannot go negative | `twoConcurrentHoldsCannotOverdrawTheWallet` and `holdAboveTheAvailableBalanceIsRejectedAndNothingChanges` |
+| Fixed fee | `FeeStrategyTest` and `FeeServiceTest.electricityAndWaterAreFixedFees` |
+| Percentage fee | `FeeServiceTest.mobileIsOnePointFivePercentWithAMinimumOfOnePound` |
+| Promotion fee | `FeeServiceTest.anOpenPromotionWindowMakesTheServiceFree` |
+| Agent commission | `FeeServiceTest.mobileIsOnePointFivePercentWithAMinimumOfOnePound` and the capture test |
+
+## Open items for the team
+
+1. ADR-0001 revision for `controller`, `enums` and `strategy` (the code follows this note).
+2. ADR-0003 revision for the V2 series numbering (`V2_1` ... `V2_4`).
+3. JWT issuing and validation (security owner): login must return the token and the filter must use
+   the user id as the principal name, which `CurrentUser` already expects.
+4. `V2_3` must add `ledger_entries.payment_id` as a foreign key. Wallet tests then need a payment
+   fixture, because a hold may not reference a missing payment.

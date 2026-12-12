@@ -20,13 +20,13 @@ User 1 ---- 1 Wallet 1 ---- 0..* LedgerEntry
 | LedgerEntry | `id`, `wallet_id`, `payment_id` (nullable), `refund_id` (nullable), `entry_type`, `amount`, `reason`, `created_at` | Append-only. `amount` is always positive; the type decides the sign. |
 | Money | `BigDecimal`, scale 2, HALF_UP | Existing `com.uni.paylink.Money`. Column type `NUMERIC(19,2)`. No `double` anywhere (NFR-02). |
 
-### What V1 already has, and what V2 must change
+### What V1 already has, and what V2.1 must change
 
-V1 is `db/migration/V1__wallet_core.sql` (branch `feature/sprint0-infra`) and is frozen once merged. Checked against it: `ledger_entries` already has `reference TEXT`, `available_after` / `held_after` with `CHECK (>= 0)`, `created_by uuid NOT NULL` (FK users), the append-only trigger `trg_ledger_append_only`, `ux_ledger_one_hold`, `ux_ledger_one_settlement` and the `(wallet_id, created_at)` index. No new ledger columns are needed. V2 changes only:
+V1 is `db/migration/V1__wallet_core.sql` (branch `feature/sprint0-infra`) and is frozen once merged. Checked against it: `ledger_entries` already has `reference TEXT`, `available_after` / `held_after` with `CHECK (>= 0)`, `created_by uuid NOT NULL` (FK users), the append-only trigger `trg_ledger_append_only`, `ux_ledger_one_hold`, `ux_ledger_one_settlement` and the `(wallet_id, created_at)` index. No new ledger columns are needed. `V2_1__accounts_wallet.sql` changes only:
 
 1. `ux_ledger_reference` is UNIQUE on `reference` alone (global). Replace it with `UNIQUE (wallet_id, reference) WHERE entry_type = 'TOP_UP'`, same mistake as the global idempotency key.
 2. `wallets.user_type` allows only CUSTOMER and AGENT. Add `'SYSTEM'` to the CHECK and seed one SYSTEM user and its wallet using **different ids**: the user is `00000000-0000-0000-0000-000000000001` (= `WalletService.SYSTEM_ACTOR_ID`, so `created_by` can reference it) and the wallet is `00000000-0000-0000-0000-000000000002`. V1 already allows `'SYSTEM'` in `users.user_type`, so only the wallet side changes, and that account must not be usable for login. Without it the PayLink income wallet (FEE_INCOME, COMMISSION_PAYOUT) and `created_by` of automatic entries are impossible.
-3. `payments.retry_of uuid` (owned by Member 2, in the payments migration that follows V2), see the retry rule in ledger-rules section 3.
+3. `payments.retry_of uuid` (owned by Member 2, in V2.3, the payments migration), see the retry rule in ledger-rules section 3.
 
 Because `created_by` is NOT NULL, every money operation of `WalletService` takes an `actorId`. Automatic work (callbacks, re-query jobs, consumers) passes `WalletService.SYSTEM_ACTOR_ID`.
 
@@ -107,7 +107,7 @@ Other guards: amounts must be positive; there is no update or delete on `ledger_
 |---|---|---|
 | 1 | Money type in contracts | `Money`, not `BigDecimal`. |
 | 2 | Id type | `UUID` everywhere (as in the ER diagram). |
-| 3 | PayLink income | One wallet owned by the SYSTEM user: user `00000000-0000-0000-0000-000000000001` (user_type SYSTEM, no login) and wallet `00000000-0000-0000-0000-000000000002`, seeded in V2 (V1 only allows CUSTOMER/AGENT on wallets). Fee goes there on capture (US-10). **Agreed.** |
+| 3 | PayLink income | One wallet owned by the SYSTEM user: user `00000000-0000-0000-0000-000000000001` (user_type SYSTEM, no login) and wallet `00000000-0000-0000-0000-000000000002`, seeded in V2.1 (V1 only allows CUSTOMER/AGENT on wallets). Fee goes there on capture (US-10). **Agreed.** |
 | 4 | Can a commission reversal (A-07) push an agent below zero? | The reversal must be allowed to fail visibly or be limited to available; needs a TA answer (A-07 is "Confirm"). Sprint 2. |
 | 5 | `created_by`, `available_after` / `held_after`, `reference` | Already in V1. Nothing to add. |
 | 7 | Money-conservation of the other Sprint 2 flows | On capture the fee flow is FEE_INCOME (+fee) and COMMISSION_PAYOUT (-commission) on the PayLink wallet, plus COMMISSION_CREDIT (+commission) on the agent wallet (rule L8). Still open: the counterpart entries of COMMISSION_REVERSAL (A-07) and REFUND_CREDIT (A-14, PayLink pays the customer back), because today they also add or remove money on one wallet only. Decide with the TA answers before Sprint 2. |
