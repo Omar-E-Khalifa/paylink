@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,11 +32,13 @@ public class WalletServiceImpl implements WalletService {
 
     private static final int HISTORY_LIMIT = 200;
 
-    @Autowired
-    private WalletRepository wallets;
+    private final WalletRepository wallets;
+    private final LedgerEntryRepository entries;
 
-    @Autowired
-    private LedgerEntryRepository entries;
+    public WalletServiceImpl(WalletRepository wallets, LedgerEntryRepository entries) {
+        this.wallets = wallets;
+        this.entries = entries;
+    }
 
     @Override
     public UUID createWallet(UUID userId, UserType userType) {
