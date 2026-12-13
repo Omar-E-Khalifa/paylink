@@ -4,6 +4,7 @@ import com.uni.paylink.security.JwtAuthenticationFilter;
 import com.uni.paylink.security.JwtProperties;
 import com.uni.paylink.security.JwtService;
 import com.uni.paylink.security.UserRole;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -28,9 +29,15 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 /**
  * Stateless JWT security and role-based authorization configuration.
  *
- * <p>Actuator health, OpenAPI/Swagger endpoints, and {@code /api/auth/**} remain public.
- * {@code /api/admin/**} requires {@code ROLE_ADMIN}; method-level {@code @PreAuthorize} rules are
- * enabled across all modules, and every other route requires a valid Bearer token.
+ * <p>Actuator health, OpenAPI/Swagger endpoints, {@code /api/auth/**}, and {@code /error}
+ * dispatches remain public. {@code /api/admin/**} requires {@code ROLE_ADMIN}; method-level
+ * {@code @PreAuthorize} rules are enabled across all modules, and every other route requires a
+ * valid Bearer token.
+ *
+ * <p>Stateless token trade-off: {@code users.user_type} is immutable in {@code V1} (roles cannot
+ * drift within a token's TTL), while {@code BLOCKED} account checks run in the Fraud Checks module
+ * on payment initiation and can be enforced globally via a {@code wallet}-owned status port once
+ * {@code users} persistence lands (preserving ADR-0003 table ownership).
  */
 @Configuration
 @EnableMethodSecurity
@@ -103,6 +110,8 @@ public class SecurityConfig {
                         .authenticationEntryPoint(restAuthenticationEntryPoint)
                         .accessDeniedHandler(restAccessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(
                                 "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
@@ -110,7 +119,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**").hasRole(UserRole.ADMIN.name())
                         .anyRequest().authenticated())
                 .addFilterBefore(
-                        new JwtAuthenticationFilter(jwtService, restAuthenticationEntryPoint),
+                        new JwtAuthenticationFilter(jwtService),
                         UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

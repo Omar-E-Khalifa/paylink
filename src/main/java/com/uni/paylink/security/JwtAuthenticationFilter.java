@@ -10,25 +10,26 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Stateless Bearer token filter that populates the {@code SecurityContext} from a verified JWT.
+ *
+ * <p>If a presented token is malformed, tampered with, or expired, the security context is cleared
+ * and the request continues unauthenticated: {@code permitAll()} routes (such as {@code /api/auth}
+ * or {@code /actuator/health} called from Swagger UI with a stale token) continue normally, while
+ * protected routes are rejected by Spring Security's authorization filter via the configured
+ * {@code 401} entry point.
  */
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtService jwtService;
-    private final AuthenticationEntryPoint authenticationEntryPoint;
 
-    public JwtAuthenticationFilter(
-            JwtService jwtService,
-            AuthenticationEntryPoint authenticationEntryPoint) {
+    public JwtAuthenticationFilter(JwtService jwtService) {
         this.jwtService = jwtService;
-        this.authenticationEntryPoint = authenticationEntryPoint;
     }
 
     @Override
@@ -52,10 +53,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             List.of(new SimpleGrantedAuthority(principal.role().authority())));
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             SecurityContextHolder.getContext().setAuthentication(authentication);
-            filterChain.doFilter(request, response);
         } catch (InvalidJwtException ex) {
             SecurityContextHolder.clearContext();
-            authenticationEntryPoint.commence(request, response, ex);
         }
+        filterChain.doFilter(request, response);
     }
 }

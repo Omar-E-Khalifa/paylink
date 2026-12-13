@@ -9,13 +9,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.uni.paylink.security.AuthenticatedUser;
 import com.uni.paylink.security.JwtService;
 import com.uni.paylink.security.UserRole;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
-import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
-import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -44,13 +42,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Import(SecurityFilterChainTest.ProbeEndpointsConfig.class)
 class SecurityFilterChainTest {
 
-    // Imported references keep Checkstyle satisfied while documenting the excluded auto-configs.
-    private static final Class<?>[] EXCLUDED = {
-            DataSourceAutoConfiguration.class,
-            HibernateJpaAutoConfiguration.class,
-            FlywayAutoConfiguration.class
-    };
-
     @Autowired
     private MockMvc mockMvc;
 
@@ -62,14 +53,13 @@ class SecurityFilterChainTest {
 
     @Test
     void actuatorHealthIsPublicAndReportsUp() throws Exception {
-        assertThat(EXCLUDED).hasSize(3);
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
     }
 
     @Test
-    void openApiSpecIsPublicAndDeclaresBearerJwtSecurityScheme() throws Exception {
+    void openApiSpecDeclaresGlobalBearerSchemeAndAllowsPublicOperationOverride() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("PayLink API"))
@@ -77,7 +67,8 @@ class SecurityFilterChainTest {
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme")
                         .value("bearer"))
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.bearerFormat")
-                        .value("JWT"));
+                        .value("JWT"))
+                .andExpect(jsonPath("$.paths['/api/auth/probe'].post.security").isEmpty());
     }
 
     @Test
@@ -85,6 +76,29 @@ class SecurityFilterChainTest {
         mockMvc.perform(post("/api/auth/probe"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.publicAuth").value(true));
+    }
+
+    @Test
+    void staleOrInvalidBearerTokenDoesNotBreakPublicEndpoints() throws Exception {
+        mockMvc.perform(get("/actuator/health")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer stale.or.expired.token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+
+        mockMvc.perform(post("/api/auth/probe")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer stale.or.expired.token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.publicAuth").value(true));
+    }
+
+    @Test
+    void errorEndpointIsPermittedWithoutTurningErrorsInto401() throws Exception {
+        int responseStatus = mockMvc.perform(get("/error"))
+                .andReturn()
+                .getResponse()
+                .getStatus();
+
+        assertThat(responseStatus).isNotIn(401, 403);
     }
 
     @Test
@@ -162,6 +176,7 @@ class SecurityFilterChainTest {
         @RestController
         static class ProbeController {
 
+            @SecurityRequirements
             @PostMapping("/api/auth/probe")
             Map<String, Object> publicAuthProbe() {
                 return Map.of("publicAuth", true);
