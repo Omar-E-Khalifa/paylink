@@ -1,6 +1,7 @@
 package com.uni.paylink.wallet.service;
 
 import com.uni.paylink.Money;
+import com.uni.paylink.UserType;
 import com.uni.paylink.wallet.dto.CaptureSettlement;
 import com.uni.paylink.wallet.dto.LedgerEntryView;
 import com.uni.paylink.wallet.dto.WalletBalance;
@@ -23,7 +24,7 @@ import java.util.UUID;
 public interface WalletService {
 
     /**
-     * Fixed id of the SYSTEM user (seeded in V2, also owner of the PayLink income wallet).
+     * Fixed id of the SYSTEM user (seeded in V2.1, also owner of the PayLink income wallet).
      * Use it as actorId when nobody is logged in: biller callbacks, re-query jobs, RabbitMQ consumers.
      */
     UUID SYSTEM_ACTOR_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -32,9 +33,14 @@ public interface WalletService {
      * Creates the single EGP wallet of a user, with balance 0.00. Called at registration (US-01).
      * If the user already has a wallet, returns its id.
      *
+     * <p>The caller passes the user type instead of the wallet reading {@code users}: the wallet
+     * must not depend on the accounts module (that would be a module cycle), and the composite
+     * foreign key {@code (user_id, user_type) -> users (id, user_type)} makes a wrong value
+     * impossible to store.
+     *
      * @return the wallet id
      */
-    UUID createWallet(UUID userId);
+    UUID createWallet(UUID userId, UserType userType);
 
     /** The wallet id of a user. Controllers use it with the logged-in user, never with a client-sent id. */
     UUID getWalletId(UUID userId);
