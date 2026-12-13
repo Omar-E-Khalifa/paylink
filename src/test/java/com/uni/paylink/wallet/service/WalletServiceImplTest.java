@@ -129,7 +129,8 @@ class WalletServiceImplTest extends DatabaseTest {
         UUID paymentId = UUID.randomUUID();
         wallets.hold(walletId, paymentId, egp("352.50"), user.id());
 
-        UserView agent = accounts.createAccount(request("Commission Agent"), UserType.AGENT);
+        UserView agent = accounts.createAccount(request("Commission Agent"), UserType.AGENT,
+                WalletService.SYSTEM_ACTOR_ID);
         Money incomeBefore = wallets.getAvailableBalance(wallets.getWalletId(WalletService.SYSTEM_ACTOR_ID));
         wallets.capture(paymentId, new CaptureSettlement(egp("2.50"), egp("1.00"), agent.id()),
                 user.id());
@@ -222,7 +223,8 @@ class WalletServiceImplTest extends DatabaseTest {
     @Test
     void anAgentCashTopUpCreditsTheCustomerAndNotTheAgent() {
         UserView customer = customer();
-        UserView agent = accounts.createAccount(request("Cash Agent"), UserType.AGENT);
+        UserView agent = accounts.createAccount(request("Cash Agent"), UserType.AGENT,
+                WalletService.SYSTEM_ACTOR_ID);
 
         wallets.topUpAsAgent(customer.id(), egp("250.00"), reference(), "Agent cash", agent.id());
 
@@ -236,8 +238,10 @@ class WalletServiceImplTest extends DatabaseTest {
 
     @Test
     void anAgentCannotCashTopUpAnotherAgentsWallet() {
-        UserView agent = accounts.createAccount(request("Agent One"), UserType.AGENT);
-        UserView otherAgent = accounts.createAccount(request("Agent Two"), UserType.AGENT);
+        UserView agent = accounts.createAccount(request("Agent One"), UserType.AGENT,
+                WalletService.SYSTEM_ACTOR_ID);
+        UserView otherAgent = accounts.createAccount(request("Agent Two"), UserType.AGENT,
+                WalletService.SYSTEM_ACTOR_ID);
 
         assertThrows(WalletNotFoundException.class,
                 () -> wallets.topUpAsAgent(otherAgent.id(), egp("10.00"), reference(), "Cash",

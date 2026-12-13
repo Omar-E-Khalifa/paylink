@@ -4,10 +4,12 @@ import com.uni.paylink.UserType;
 import com.uni.paylink.accounts.dto.RegisterRequest;
 import com.uni.paylink.accounts.dto.UserView;
 import com.uni.paylink.accounts.service.AccountService;
+import com.uni.paylink.web.CurrentUser;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -42,7 +44,7 @@ public class AdminAccountController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public UserView create(@RequestParam UserType userType,
-            @Valid @RequestBody RegisterRequest request) {
-        return accounts.createAccount(request, userType);
+            @Valid @RequestBody RegisterRequest request, Authentication authentication) {
+        return accounts.createAccount(request, userType, CurrentUser.id(authentication));
     }
 }

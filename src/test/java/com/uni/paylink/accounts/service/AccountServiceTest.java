@@ -76,7 +76,8 @@ class AccountServiceTest extends DatabaseTest {
 
     @Test
     void anAgentIsCreatedWithItsOwnWalletAndNoVerificationLevel() {
-        UserView agent = accounts.createAccount(request("Agent One"), UserType.AGENT);
+        UserView agent = accounts.createAccount(request("Agent One"), UserType.AGENT,
+                WalletService.SYSTEM_ACTOR_ID);
 
         assertEquals(Money.ZERO, wallets.getAvailableBalance(wallets.getWalletId(agent.id())));
         assertNull(agent.verificationLevel());

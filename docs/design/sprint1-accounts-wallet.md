@@ -10,6 +10,7 @@ follow; the rules themselves stay in `ledger-rules.md` and `wallet-domain-design
 accounts/   controller, dto, entity, enums, repository, service
 wallet/     controller, dto, entity, repository, service
 fees/       controller, dto, entity, repository, service, strategy
+platform/   audit (controller, dto, entity, repository, service)
 ```
 
 `UserType` (CUSTOMER, AGENT, SUPPORT, ADMIN, AUDITOR, SYSTEM) moved to the shared kernel
@@ -17,10 +18,11 @@ fees/       controller, dto, entity, repository, service, strategy
 future security module turns it into an authority. It is the only way to keep the wallet from
 depending on accounts, which would be a module cycle.
 
-`controller`, `enums` and `strategy` are additions to the ADR-0001 package shape, so ADR-0001 needs
-a one-paragraph revision. `entity`, `repository`, `exception`, `enums` and `strategy` are
-module-private; `dto` and `service` are the published surface. `ModuleBoundaryTest` now includes
-`accounts` and the extra private packages.
+`controller`, `enums` and `strategy` are additions to the ADR-0001 package shape; ADR-0001 was
+revised on 2026-12-13. `platform` is the tenth module and owns the cross-cutting `audit_log`
+(ADR-0003). `entity`, `repository`, `exception`, `enums`, `strategy` and `controller` are
+module-private; `dto` and `service` are the published surface. `ModuleBoundaryTest` includes
+`accounts`, `platform` and the extra private packages.
 
 ## Accounts
 
@@ -92,8 +94,10 @@ Numbering follows the V2 series agreed after the V1 forward promises:
 | `V2_3__payments.sql` | Member 2 | payments, payment_status_history, ledger payment FK, retry_of |
 | `V2_4__fees.sql` | Member 1 | fee_rules, fee_promotions and their seed rows |
 | `V2_5__fee_and_limit_changes.sql` | Member 1 | fee/limit audit tables and the seeded daily limits |
+| `V2_6__audit_log.sql` | Member 3 | append-only `audit_log` and its trigger (US-26) |
 
-V1 stays untouched; every correction is an ALTER in V2.1.
+V1 stays untouched; every correction is an ALTER in V2.1. `V2_6` merges after `V2_2`/`V2_3` so the
+versions are applied in order on an existing database.
 
 ## Tests
 
@@ -118,15 +122,15 @@ are exercised locally as in CI. `DatabaseTest` is the shared base.
 | Agent cash top-up (US-04) | `WalletServiceImplTest.anAgentCashTopUpCreditsTheCustomerAndNotTheAgent` |
 | Admin changes a fee and it is recorded (US-21) | `FeeAdminServiceTest` |
 | Admin changes a limit and it is recorded (US-21) | `LimitServiceTest` |
+| Admin actions are audited (US-26) | `AuditServiceTest.creatingAnIdentityIsAuditedInTheSameTransaction` |
+| The audit trail cannot be edited or deleted (US-26) | `AuditLogAppendOnlyTest` |
 
 ## Open items for the team
 
-1. ADR-0001 revision for `controller`, `enums` and `strategy` (the code follows this note).
-2. ADR-0003 revision for the V2 series numbering (`V2_1` ... `V2_5`).
-3. JWT issuing and validation (security owner): login must return the token and the filter must use
+1. JWT issuing and validation (security owner): login must return the token and the filter must use
    the user id as the principal name, which `CurrentUser` already expects. The ADMIN/AGENT checks
    (`@PreAuthorize`) only become real when the filter maps `users.user_type` to authorities.
-4. `V2_3` must add `ledger_entries.payment_id` as a foreign key. Wallet tests then need a payment
+2. `V2_3` must add `ledger_entries.payment_id` as a foreign key. Wallet tests then need a payment
    fixture, because a hold may not reference a missing payment.
-5. Payment Processing should call `LimitService.dailyLimit(level)` (Basic 5,000 / Verified 30,000)
+3. Payment Processing should call `LimitService.dailyLimit(level)` (Basic 5,000 / Verified 30,000)
    when it enforces the daily limit, and `FeeService.quote` when it quotes a bill.

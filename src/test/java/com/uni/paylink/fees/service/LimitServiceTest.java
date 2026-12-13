@@ -10,6 +10,7 @@ import com.uni.paylink.accounts.dto.RegisterRequest;
 import com.uni.paylink.accounts.service.AccountService;
 import com.uni.paylink.fees.dto.LimitRuleChangeView;
 import com.uni.paylink.support.DatabaseTest;
+import com.uni.paylink.wallet.service.WalletService;
 import java.math.BigDecimal;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -67,7 +68,7 @@ class LimitServiceTest extends DatabaseTest {
     private UUID adminAccount() {
         return accounts.createAccount(new RegisterRequest("Limit Admin",
                 "limit-admin-" + UUID.randomUUID() + "@example.com", phone(), "password123"),
-                UserType.ADMIN).id();
+                UserType.ADMIN, WalletService.SYSTEM_ACTOR_ID).id();
     }
 
     private static String phone() {

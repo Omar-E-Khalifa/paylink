@@ -16,6 +16,7 @@ import com.uni.paylink.fees.dto.UpdateFeeRuleRequest;
 import com.uni.paylink.fees.repository.FeeRuleChangeRepository;
 import com.uni.paylink.fees.repository.FeeRuleRepository;
 import com.uni.paylink.support.DatabaseTest;
+import com.uni.paylink.wallet.service.WalletService;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -127,7 +128,7 @@ class FeeAdminServiceTest extends DatabaseTest {
     private UUID adminAccount() {
         return accounts.createAccount(new RegisterRequest("Fee Admin",
                 "fee-admin-" + UUID.randomUUID() + "@example.com", phone(), "password123"),
-                UserType.ADMIN).id();
+                UserType.ADMIN, WalletService.SYSTEM_ACTOR_ID).id();
     }
 
     private static String phone() {

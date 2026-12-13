@@ -7,9 +7,12 @@ import com.uni.paylink.accounts.dto.UserView;
 import com.uni.paylink.accounts.entity.User;
 import com.uni.paylink.accounts.enums.UserStatus;
 import com.uni.paylink.accounts.repository.UserRepository;
+import com.uni.paylink.platform.audit.service.AuditService;
 import com.uni.paylink.wallet.service.WalletService;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -28,17 +31,20 @@ public class AccountService {
     private final UserRepository users;
     private final WalletService wallets;
     private final PasswordEncoder passwordEncoder;
+    private final AuditService audit;
 
-    public AccountService(UserRepository users, WalletService wallets, PasswordEncoder passwordEncoder) {
+    public AccountService(UserRepository users, WalletService wallets, PasswordEncoder passwordEncoder,
+            AuditService audit) {
         this.users = users;
         this.wallets = wallets;
         this.passwordEncoder = passwordEncoder;
+        this.audit = audit;
     }
 
-    /** US-01. Creates the customer (BASIC verification) and its wallet. */
+    /** US-01. Creates the customer (BASIC verification) and its wallet. Self-service, not audited. */
     @Transactional
     public UserView register(RegisterRequest request) {
-        return createAccount(request, UserType.CUSTOMER);
+        return create(request, UserType.CUSTOMER);
     }
 
     /**
@@ -47,9 +53,23 @@ public class AccountService {
      * <p>Roles are assigned here and never changed afterwards: {@code users.user_type} is part of
      * the wallet foreign key, so promoting an account would cascade through every referencing row.
      * The brief has no promote/demote operation, so role management is who exists with which role.
+     *
+     * <p>This is an administrative action, so it appends an audit row (US-26) in the same
+     * transaction: either the identity exists and the row says who created it, or neither exists.
+     *
+     * @param actorId the administrator performing the action
      */
     @Transactional
-    public UserView createAccount(RegisterRequest request, UserType userType) {
+    public UserView createAccount(RegisterRequest request, UserType userType, UUID actorId) {
+        Objects.requireNonNull(actorId, "actorId");
+        UserView created = create(request, userType);
+        audit.record(actorId, "ACCOUNT_CREATED", "USER", created.id().toString(),
+                "Identity created by an administrator",
+                Map.of("userType", userType.name(), "email", created.email()));
+        return created;
+    }
+
+    private UserView create(RegisterRequest request, UserType userType) {
         if (userType == UserType.SYSTEM) {
             throw new IllegalArgumentException("The SYSTEM account is seeded by V2.1, not created here");
         }
