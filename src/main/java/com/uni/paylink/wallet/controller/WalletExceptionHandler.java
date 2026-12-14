@@ -3,6 +3,7 @@ package com.uni.paylink.wallet.controller;
 import com.uni.paylink.wallet.service.HoldNotFoundException;
 import com.uni.paylink.wallet.service.InsufficientFundsException;
 import com.uni.paylink.wallet.service.InvalidHoldStateException;
+import com.uni.paylink.wallet.service.InvalidSettlementException;
 import com.uni.paylink.wallet.service.TopUpConflictException;
 import com.uni.paylink.wallet.service.WalletNotFoundException;
 import com.uni.paylink.web.ApiError;
@@ -28,7 +29,7 @@ public class WalletExceptionHandler {
     }
 
     @ExceptionHandler({InvalidHoldStateException.class, HoldNotFoundException.class,
-            TopUpConflictException.class})
+            TopUpConflictException.class, InvalidSettlementException.class})
     @ResponseStatus(HttpStatus.CONFLICT)
     public ApiError conflict(RuntimeException exception) {
         return new ApiError("wallet_conflict", exception.getMessage());

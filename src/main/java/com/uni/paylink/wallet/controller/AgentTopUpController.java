@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
  * the same authentication as every other endpoint.
  */
 @RestController
-@RequestMapping("/agents/top-ups")
+@RequestMapping("/api/agents/top-ups")
 public class AgentTopUpController {
 
     private final WalletService walletService;
@@ -41,7 +41,7 @@ public class AgentTopUpController {
         String reason = request.reason() == null || request.reason().isBlank()
                 ? "Agent cash top-up" : request.reason();
         walletService.topUpAsAgent(request.customerId(), new Money(request.amount()),
-                "AGENT-" + UUID.randomUUID(), reason, agentId);
+                request.reference(), reason, agentId);
         UUID walletId = walletService.getWalletId(request.customerId());
         WalletBalance balance = walletService.getBalance(walletId);
         return new WalletView(walletId, balance.available(), balance.held());

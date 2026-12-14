@@ -12,7 +12,6 @@ import com.uni.paylink.support.DatabaseTest;
 import com.uni.paylink.wallet.dto.CaptureSettlement;
 import com.uni.paylink.wallet.dto.LedgerEntryView;
 import com.uni.paylink.wallet.dto.WalletBalance;
-import com.uni.paylink.wallet.entity.LedgerEntryType;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -47,7 +46,7 @@ class WalletServiceImplTest extends DatabaseTest {
         assertEquals(egp("500.00"), wallets.getAvailableBalance(walletId));
         List<LedgerEntryView> history = wallets.getTransactionHistory(walletId);
         assertEquals(1, history.size());
-        assertEquals(LedgerEntryType.TOP_UP, history.get(0).type());
+        assertEquals("TOP_UP", history.get(0).type());
         assertEquals(egp("500.00"), history.get(0).amount());
         assertEquals(LedgerEntryView.POSTED, history.get(0).status(),
                 "US-03: every history row carries its status");
@@ -230,7 +229,7 @@ class WalletServiceImplTest extends DatabaseTest {
 
         UUID customerWallet = wallets.getWalletId(customer.id());
         assertEquals(egp("250.00"), wallets.getAvailableBalance(customerWallet));
-        assertEquals(LedgerEntryType.TOP_UP,
+        assertEquals("TOP_UP",
                 wallets.getTransactionHistory(customerWallet).get(0).type());
         assertEquals(Money.ZERO, wallets.getAvailableBalance(wallets.getWalletId(agent.id())),
                 "the cash is the customer's money; the agent only performed the top-up");
@@ -247,6 +246,46 @@ class WalletServiceImplTest extends DatabaseTest {
                 () -> wallets.topUpAsAgent(otherAgent.id(), egp("10.00"), reference(), "Cash",
                         agent.id()));
         assertEquals(Money.ZERO, wallets.getAvailableBalance(wallets.getWalletId(otherAgent.id())));
+    }
+
+    @Test
+    void captureRejectsAFeeAboveTheHeldAmount() {
+        UserView user = customer();
+        UUID walletId = wallets.getWalletId(user.id());
+        wallets.topUp(walletId, egp("100.00"), reference(), "Setup", user.id());
+        UUID paymentId = UUID.randomUUID();
+        wallets.hold(walletId, paymentId, egp("10.00"), user.id());
+
+        assertThrows(InvalidSettlementException.class,
+                () -> wallets.capture(paymentId,
+                        new CaptureSettlement(egp("10.01"), Money.ZERO, null), user.id()));
+
+        assertEquals(egp("10.00"), wallets.getBalance(walletId).held(),
+                "the rejected capture changed nothing");
+    }
+
+    @Test
+    void captureRejectsACommissionToANonAgentWallet() {
+        UserView user = customer();
+        UserView anotherCustomer = customer();
+        UUID walletId = wallets.getWalletId(user.id());
+        wallets.topUp(walletId, egp("100.00"), reference(), "Setup", user.id());
+        UUID paymentId = UUID.randomUUID();
+        wallets.hold(walletId, paymentId, egp("10.00"), user.id());
+
+        assertThrows(InvalidSettlementException.class,
+                () -> wallets.capture(paymentId,
+                        new CaptureSettlement(egp("2.00"), egp("1.00"), anotherCustomer.id()),
+                        user.id()));
+    }
+
+    @Test
+    void createWalletRejectsARoleWithoutAMoneyAccount() {
+        UserView support = accounts.createAccount(request("Support One"), UserType.SUPPORT,
+                WalletService.SYSTEM_ACTOR_ID);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> wallets.createWallet(support.id(), UserType.SUPPORT));
     }
 
     private UserView customer() {

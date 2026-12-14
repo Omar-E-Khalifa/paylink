@@ -117,7 +117,7 @@ public interface WalletService {
 
     /**
      * Ledger entries of the wallet, newest first (US-03).
-     * No ownership check here: the customer endpoint is /wallets/me/transactions and gets the
+     * No ownership check here: the customer endpoint is /api/wallets/me/transactions and gets the
      * wallet from {@link #getWalletId(UUID)} with the logged-in user, so there is no client-sent
      * wallet id to check. Support uses a separate endpoint protected by its role.
      */

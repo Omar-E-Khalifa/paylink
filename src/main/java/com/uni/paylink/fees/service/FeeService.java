@@ -8,6 +8,7 @@ import com.uni.paylink.fees.repository.FeePromotionRepository;
 import com.uni.paylink.fees.repository.FeeRuleRepository;
 import com.uni.paylink.fees.strategy.FeeStrategy;
 import com.uni.paylink.fees.strategy.PromotionFeeStrategy;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -27,13 +28,15 @@ public class FeeService {
     private final FeePromotionRepository promotions;
     private final FeeStrategyRegistry strategies;
     private final CommissionService commissions;
+    private final Clock clock;
 
     public FeeService(FeeRuleRepository rules, FeePromotionRepository promotions,
-            FeeStrategyRegistry strategies, CommissionService commissions) {
+            FeeStrategyRegistry strategies, CommissionService commissions, Clock clock) {
         this.rules = rules;
         this.promotions = promotions;
         this.strategies = strategies;
         this.commissions = commissions;
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     /** Fee and agent commission for a bill of {@code amount} on {@code serviceCode}. */
@@ -48,7 +51,7 @@ public class FeeService {
                 .orElseThrow(() -> new UnknownServiceException(serviceCode));
 
         FeeStrategy strategy = strategies.forRule(rule);
-        List<FeePromotion> active = promotions.findActive(code, Instant.now());
+        List<FeePromotion> active = promotions.findActive(code, Instant.now(clock));
         Money fee = active.isEmpty()
                 ? strategy.calculate(rule, amount)
                 : new PromotionFeeStrategy(strategy, new Money(active.get(0).getFeeOverride()))

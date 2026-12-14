@@ -44,6 +44,12 @@ public class WalletServiceImpl implements WalletService {
     public UUID createWallet(UUID userId, UserType userType) {
         Objects.requireNonNull(userId, "userId");
         Objects.requireNonNull(userType, "userType");
+        if (userType != UserType.CUSTOMER && userType != UserType.AGENT
+                && userType != UserType.SYSTEM) {
+            throw new IllegalArgumentException(
+                    "Only customers, agents and the system identity have wallets; "
+                            + userType + " does not");
+        }
         return wallets.findByUserId(userId).map(Wallet::getId).orElseGet(() -> {
             Wallet wallet = Wallet.create(userId, userType);
             wallets.save(wallet);
@@ -115,6 +121,10 @@ public class WalletServiceImpl implements WalletService {
         Objects.requireNonNull(settlement, "settlement");
         LedgerEntry hold = entries.findFirstByPaymentIdAndEntryType(paymentId, LedgerEntryType.HOLD)
                 .orElseThrow(() -> new HoldNotFoundException(paymentId));
+        if (settlement.fee().isGreaterThan(hold.getAmount())) {
+            throw new InvalidSettlementException("Fee " + settlement.fee()
+                    + " exceeds the held amount " + hold.getAmount() + " of payment " + paymentId);
+        }
 
         List<UUID> walletIds = new ArrayList<>();
         walletIds.add(hold.getWalletId());
@@ -186,8 +196,8 @@ public class WalletServiceImpl implements WalletService {
             throw new WalletNotFoundException(walletId);
         }
         return entries.findByWalletIdOrderByIdDesc(walletId, PageRequest.of(0, HISTORY_LIMIT)).stream()
-                .map(entry -> new LedgerEntryView(entry.getId(), entry.getEntryType(), entry.getAmount(),
-                        entry.getReason(), entry.getPaymentId(), entry.getCreatedAt(),
+                .map(entry -> new LedgerEntryView(entry.getId(), entry.getEntryType().name(),
+                        entry.getAmount(), entry.getReason(), entry.getPaymentId(), entry.getCreatedAt(),
                         LedgerEntryView.POSTED))
                 .toList();
     }
@@ -234,8 +244,14 @@ public class WalletServiceImpl implements WalletService {
     }
 
     private Wallet agentWallet(UUID agentId) {
-        return wallets.findByUserId(agentId)
+        Objects.requireNonNull(agentId, "agentId");
+        Wallet wallet = wallets.findByUserId(agentId)
                 .orElseThrow(() -> WalletNotFoundException.forUser(agentId));
+        if (wallet.getUserType() != UserType.AGENT) {
+            throw new InvalidSettlementException(
+                    "User " + agentId + " is not an agent; a commission cannot be paid to it");
+        }
+        return wallet;
     }
 
     private static void requirePositive(Money amount) {

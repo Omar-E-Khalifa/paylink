@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
  * customer can never read or top up another customer's wallet.
  */
 @RestController
-@RequestMapping("/wallets/me")
+@RequestMapping("/api/wallets/me")
 public class WalletController {
 
     private final WalletService walletService;
@@ -51,8 +51,9 @@ public class WalletController {
     }
 
     /**
-     * Simulated top-up: the PSP confirmation arrives in Sprint 2. The reference is generated here
-     * so a retried request cannot credit twice, and the reference index is per wallet (V2.1).
+     * Simulated top-up: the PSP confirmation arrives in Sprint 2. The client sends the reference
+     * and it is stored verbatim, so retrying the request credits once (idempotency); the reference
+     * index is per wallet (V2.1).
      */
     @PostMapping("/top-ups")
     public WalletBalance topUp(@Valid @RequestBody TopUpRequest request, Authentication authentication) {
@@ -60,7 +61,7 @@ public class WalletController {
         UUID userId = CurrentUser.id(authentication);
         String reason = request.reason() == null || request.reason().isBlank()
                 ? "Card top-up (simulated)" : request.reason();
-        walletService.topUp(walletId, new Money(request.amount()), "TOPUP-" + UUID.randomUUID(),
+        walletService.topUp(walletId, new Money(request.amount()), request.reference(),
                 reason, userId);
         return walletService.getBalance(walletId);
     }

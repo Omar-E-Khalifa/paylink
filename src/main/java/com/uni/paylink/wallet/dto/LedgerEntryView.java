@@ -1,7 +1,6 @@
 package com.uni.paylink.wallet.dto;
 
 import com.uni.paylink.Money;
-import com.uni.paylink.wallet.entity.LedgerEntryType;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -15,7 +14,7 @@ import java.util.UUID;
  */
 public record LedgerEntryView(
         Long id,
-        LedgerEntryType type,
+        String type,
         Money amount,
         String reason,
         UUID paymentId,
