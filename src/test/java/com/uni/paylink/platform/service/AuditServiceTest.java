@@ -1,4 +1,4 @@
-package com.uni.paylink.platform.audit.service;
+package com.uni.paylink.platform.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -9,7 +9,7 @@ import com.uni.paylink.UserType;
 import com.uni.paylink.accounts.dto.RegisterRequest;
 import com.uni.paylink.accounts.dto.UserView;
 import com.uni.paylink.accounts.service.AccountService;
-import com.uni.paylink.platform.audit.dto.AuditEntryView;
+import com.uni.paylink.platform.dto.AuditEntryView;
 import com.uni.paylink.support.DatabaseTest;
 import com.uni.paylink.wallet.service.WalletService;
 import java.util.List;

@@ -1,7 +1,7 @@
-package com.uni.paylink.platform.audit.controller;
+package com.uni.paylink.platform.controller;
 
-import com.uni.paylink.platform.audit.dto.AuditEntryView;
-import com.uni.paylink.platform.audit.service.AuditService;
+import com.uni.paylink.platform.dto.AuditEntryView;
+import com.uni.paylink.platform.service.AuditService;
 import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
  * that action's transaction, and the database trigger rejects every update and delete.
  */
 @RestController
-@RequestMapping("/admin/audit")
+@RequestMapping("/api/audit")
 @PreAuthorize("hasAnyRole('ADMIN','AUDITOR')")
 public class AuditController {
 

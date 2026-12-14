@@ -1,4 +1,4 @@
-package com.uni.paylink.platform.audit.entity;
+package com.uni.paylink.platform.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

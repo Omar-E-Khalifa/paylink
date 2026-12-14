@@ -1,6 +1,6 @@
-package com.uni.paylink.platform.audit.repository;
+package com.uni.paylink.platform.repository;
 
-import com.uni.paylink.platform.audit.entity.AuditLogEntry;
+import com.uni.paylink.platform.entity.AuditLogEntry;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;

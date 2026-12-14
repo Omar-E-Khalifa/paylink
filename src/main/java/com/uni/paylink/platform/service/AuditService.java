@@ -1,8 +1,8 @@
-package com.uni.paylink.platform.audit.service;
+package com.uni.paylink.platform.service;
 
-import com.uni.paylink.platform.audit.dto.AuditEntryView;
-import com.uni.paylink.platform.audit.entity.AuditLogEntry;
-import com.uni.paylink.platform.audit.repository.AuditLogRepository;
+import com.uni.paylink.platform.dto.AuditEntryView;
+import com.uni.paylink.platform.entity.AuditLogEntry;
+import com.uni.paylink.platform.repository.AuditLogRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;

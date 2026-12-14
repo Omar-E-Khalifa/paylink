@@ -38,12 +38,12 @@ class ModuleBoundaryTest {
                     .that().resideOutsideOfPackage(BASE + module + "..")
                     .should().dependOnClassesThat()
                     .resideInAnyPackage(
-                            BASE + module + ".entity..",
-                            BASE + module + ".repository..",
-                            BASE + module + ".exception..",
-                            BASE + module + ".enums..",
-                            BASE + module + ".strategy..",
-                            BASE + module + ".controller..")
+                            BASE + module + "..entity..",
+                            BASE + module + "..repository..",
+                            BASE + module + "..exception..",
+                            BASE + module + "..enums..",
+                            BASE + module + "..strategy..",
+                            BASE + module + "..controller..")
                     .because("entity, repository, exception, enums, strategy and controller are "
                             + "module-private; publish what other modules need in service or dto");
             rule.check(CLASSES);

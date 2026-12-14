@@ -1,9 +1,9 @@
-package com.uni.paylink.platform.audit;
+package com.uni.paylink.platform;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.uni.paylink.platform.audit.service.AuditService;
+import com.uni.paylink.platform.service.AuditService;
 import com.uni.paylink.support.DatabaseTest;
 import com.uni.paylink.wallet.service.WalletService;
 import java.util.UUID;

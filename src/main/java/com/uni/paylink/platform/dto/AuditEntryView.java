@@ -1,6 +1,6 @@
-package com.uni.paylink.platform.audit.dto;
+package com.uni.paylink.platform.dto;
 
-import com.uni.paylink.platform.audit.entity.AuditLogEntry;
+import com.uni.paylink.platform.entity.AuditLogEntry;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
