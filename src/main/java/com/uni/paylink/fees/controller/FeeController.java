@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Fee preview for a bill, used by the payment screen and by the Sprint 1 demo. */
 @RestController
-@RequestMapping("/fees")
+@RequestMapping("/api/fees")
 public class FeeController {
 
     private final FeeService fees;

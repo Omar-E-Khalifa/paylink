@@ -1,5 +1,6 @@
 package com.uni.paylink.web;
 
+import com.uni.paylink.security.AuthenticatedUser;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -8,9 +9,10 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Reads the logged-in user id from the security context.
  *
- * <p>Spring Security's JWT filter (Sprint 1, security owner) puts the user id in the token subject,
- * so {@code Authentication.getName()} is that UUID. Controllers never take a user id from the
- * request: a client must not be able to act on another user's wallet.
+ * <p>The JWT filter stores an {@link AuthenticatedUser} principal whose {@code userId} is the token
+ * subject, so controllers read that record. The {@link UUID} and {@link String} fallbacks keep unit
+ * tests that build a plain {@code Authentication} working without issuing a token. Controllers never
+ * take a user id from the request: a client must not be able to act on another user's wallet.
  */
 public final class CurrentUser {
 
@@ -18,7 +20,20 @@ public final class CurrentUser {
     }
 
     public static UUID id(Authentication authentication) {
-        String name = authentication == null ? null : authentication.getName();
+        if (authentication == null) {
+            throw unauthorized();
+        }
+        if (authentication.getPrincipal() instanceof AuthenticatedUser user) {
+            return user.userId();
+        }
+        Object principal = authentication.getPrincipal();
+        if (principal instanceof UUID userId) {
+            return userId;
+        }
+        return parse(authentication.getName());
+    }
+
+    private static UUID parse(String name) {
         if (name == null) {
             throw unauthorized();
         }

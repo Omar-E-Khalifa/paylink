@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
  * history answers "who changed the limit and from what".
  */
 @RestController
-@RequestMapping("/admin/limits")
+@RequestMapping("/api/admin/limits")
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminLimitController {
 

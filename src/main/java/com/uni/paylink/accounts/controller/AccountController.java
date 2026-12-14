@@ -5,6 +5,7 @@ import com.uni.paylink.accounts.dto.RegisterRequest;
 import com.uni.paylink.accounts.dto.UserView;
 import com.uni.paylink.accounts.service.AccountService;
 import com.uni.paylink.web.CurrentUser;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -18,11 +19,13 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Registration, login and self-service of the logged-in customer (US-01).
  *
- * <p>Thin adapter only: every rule lives in {@link AccountService}. The login endpoint will also
- * return the JWT once the security module issues tokens (Sprint 1, security owner).
+ * <p>Thin adapter only: every rule lives in {@link AccountService}. {@code /api/auth/**} is the
+ * public surface; {@code /api/accounts/me} sits outside it so the self-service read still requires
+ * a Bearer token. Customer verification is an administrative decision and lives in
+ * {@link AdminAccountController}.
  */
 @RestController
-@RequestMapping("/auth")
+@RequestMapping("/api")
 public class AccountController {
 
     private final AccountService accounts;
@@ -31,25 +34,21 @@ public class AccountController {
         this.accounts = accounts;
     }
 
-    @PostMapping("/register")
+    @PostMapping("/auth/register")
     @ResponseStatus(HttpStatus.CREATED)
+    @SecurityRequirements
     public UserView register(@Valid @RequestBody RegisterRequest request) {
         return accounts.register(request);
     }
 
-    @PostMapping("/login")
+    @PostMapping("/auth/login")
+    @SecurityRequirements
     public UserView login(@Valid @RequestBody LoginRequest request) {
         return accounts.login(request);
     }
 
-    @GetMapping("/me")
+    @GetMapping("/accounts/me")
     public UserView me(Authentication authentication) {
         return accounts.me(CurrentUser.id(authentication));
-    }
-
-    /** BASIC is granted at registration; this is the upgrade to VERIFIED. */
-    @PostMapping("/me/verification")
-    public UserView upgrade(Authentication authentication) {
-        return accounts.upgradeToVerified(CurrentUser.id(authentication));
     }
 }

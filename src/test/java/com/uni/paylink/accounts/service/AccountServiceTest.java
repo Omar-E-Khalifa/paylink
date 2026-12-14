@@ -66,13 +66,15 @@ class AccountServiceTest extends DatabaseTest {
     void upgradeTurnsBasicIntoVerified() {
         UserView user = accounts.register(request("Mariam"));
 
-        UserView upgraded = accounts.upgradeToVerified(user.id());
+        UserView upgraded = accounts.approveVerification(user.id(),
+                WalletService.SYSTEM_ACTOR_ID);
 
         assertEquals("VERIFIED", upgraded.verificationLevel());
         assertTrue(accounts.accounts(UserType.CUSTOMER).stream()
                 .anyMatch(found -> found.id().equals(user.id())));
         assertFalse(accounts.accounts(UserType.AGENT).stream()
-                .anyMatch(found -> found.id().equals(user.id())));    }
+                .anyMatch(found -> found.id().equals(user.id())));
+    }
 
     @Test
     void anAgentIsCreatedWithItsOwnWalletAndNoVerificationLevel() {

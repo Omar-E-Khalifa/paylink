@@ -7,7 +7,7 @@ import com.uni.paylink.accounts.dto.UserView;
 import com.uni.paylink.accounts.entity.User;
 import com.uni.paylink.accounts.enums.UserStatus;
 import com.uni.paylink.accounts.repository.UserRepository;
-import com.uni.paylink.platform.audit.service.AuditService;
+import com.uni.paylink.platform.service.AuditService;
 import com.uni.paylink.wallet.service.WalletService;
 import java.util.List;
 import java.util.Locale;
@@ -113,12 +113,18 @@ public class AccountService {
 
     /** BASIC is granted at registration (the column is mandatory for customers), this is the next step. */
     @Transactional
-    public UserView upgradeToVerified(UUID userId) {
+    public UserView approveVerification(UUID userId, UUID actorId) {
+        Objects.requireNonNull(actorId, "actorId");
         User user = load(userId);
         if (user.getUserType() != UserType.CUSTOMER) {
             throw new UpgradeNotAllowedException(userId);
         }
+        String from = user.getVerificationLevel() == null
+                ? "NONE" : user.getVerificationLevel().name();
         user.upgradeToVerified();
+        audit.record(actorId, "ACCOUNT_VERIFIED", "USER", userId.toString(),
+                "Customer verification approved by an administrator",
+                Map.of("from", from, "to", "VERIFIED"));
         return UserView.of(user);
     }
 

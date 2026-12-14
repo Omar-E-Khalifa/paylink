@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
  * author, so the history answers "who changed this fee and to what".
  */
 @RestController
-@RequestMapping("/admin/fees")
+@RequestMapping("/api/admin/fees")
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminFeeController {
 

@@ -6,9 +6,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.uni.paylink.accounts.service.AccountService;
+import com.uni.paylink.fees.service.FeeAdminService;
+import com.uni.paylink.fees.service.FeeService;
+import com.uni.paylink.fees.service.LimitService;
+import com.uni.paylink.platform.service.AuditService;
 import com.uni.paylink.security.AuthenticatedUser;
 import com.uni.paylink.security.JwtService;
 import com.uni.paylink.security.UserRole;
+import com.uni.paylink.wallet.service.WalletService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import java.util.Map;
 import java.util.UUID;
@@ -22,6 +28,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -50,6 +57,24 @@ class SecurityFilterChainTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @MockitoBean
+    private AccountService accountService;
+
+    @MockitoBean
+    private WalletService walletService;
+
+    @MockitoBean
+    private FeeService feeService;
+
+    @MockitoBean
+    private FeeAdminService feeAdminService;
+
+    @MockitoBean
+    private LimitService limitService;
+
+    @MockitoBean
+    private AuditService auditService;
 
     @Test
     void actuatorHealthIsPublicAndReportsUp() throws Exception {
