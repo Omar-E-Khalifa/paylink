@@ -30,17 +30,21 @@ module-private; `dto` and `service` are the published surface. `ModuleBoundaryTe
   gets the user type from the caller, so it never reads `users`; the composite foreign key
   `(user_id, user_type) -> users (id, user_type)` rejects a wrong value.
 - `verification_level` is **BASIC at registration** because V1 requires every customer to have a
-  level. `POST /auth/me/verification` is the upgrade to VERIFIED, not the first verification.
+  level. `POST /api/admin/accounts/{userId}/verify` is the upgrade to VERIFIED, not the first
+  verification; an ADMIN or SUPPORT performs it and the decision is audited (US-26).
 - Passwords are BCrypt hashes only (`password_hash`, added by V2.1). A wrong password and a blocked
   account return the same `InvalidCredentialsException`, so accounts cannot be enumerated.
 - Name, phone and email are required (US-01), and a rejected body answers **400 with the list of
   fields** (`ValidationError`) before anything is created. The phone is normalised and unique.
 - Role management is **who exists with which role**. `users.user_type` is immutable: it is part of
-  the wallet foreign key, and the brief has no promote/demote operation. `POST /admin/accounts`
-  creates agents and staff; `GET /admin/accounts` lists them. Both require the ADMIN role.
-- Login currently returns the account view. Issuing the JWT is the security owner's Sprint 1 task;
-  the controllers already take the user id from the authenticated principal, which is the token
-  subject.
+  the wallet foreign key, and the brief has no promote/demote operation.
+  `POST /api/admin/accounts` creates agents and staff; `GET /api/admin/accounts` lists them. Both
+  require the ADMIN role; `POST /api/admin/accounts/{userId}/verify` is the one decision SUPPORT
+  shares with ADMIN.
+- Login currently returns the account view. The JWT filter and validation are merged with the
+  security owner's Sprint 1 work; issuing a token from `POST /api/auth/login` is the remaining
+  security piece. Controllers already take the user id from the `AuthenticatedUser` principal,
+  which the filter builds from the token subject.
 
 ## Wallet
 
@@ -96,8 +100,10 @@ Numbering follows the V2 series agreed after the V1 forward promises:
 | `V2_5__fee_and_limit_changes.sql` | Member 1 | fee/limit audit tables and the seeded daily limits |
 | `V2_6__audit_log.sql` | Member 3 | append-only `audit_log` and its trigger (US-26) |
 
-V1 stays untouched; every correction is an ALTER in V2.1. `V2_6` merges after `V2_2`/`V2_3` so the
-versions are applied in order on an existing database.
+V1 stays untouched; every correction is an ALTER in V2.1. `V2_4`, `V2_5` and `V2_6` merge after
+`V2_2`/`V2_3`, so Flyway applies the chain in order on an existing database. A branch that has to
+land first is renumbered to the next free versions in its merge PR instead of applying `2.2`/`2.3`
+after `2.5`.
 
 ## Tests
 
@@ -123,13 +129,18 @@ are exercised locally as in CI. `DatabaseTest` is the shared base.
 | Admin changes a fee and it is recorded (US-21) | `FeeAdminServiceTest` |
 | Admin changes a limit and it is recorded (US-21) | `LimitServiceTest` |
 | Admin actions are audited (US-26) | `AuditServiceTest.creatingAnIdentityIsAuditedInTheSameTransaction` |
+| Verification is an audited admin decision (US-05, US-26) | `HttpApiTest.supportAndAdminApproveVerificationAndTheDecisionIsAudited` |
+| Role rules on the HTTP edge | `HttpApiTest.onlyAnAdminCreatesIdentityAccounts` and `HttpApiTest.auditIsReadableByAuditorAndAdminOnly` |
+| Top-up idempotency from the client reference | `HttpApiTest.aTopUpNeedsAClientReferenceAndTheSameReferenceCreditsOnce` |
+| Settlement guards | `WalletServiceImplTest.captureRejectsAFeeAboveTheHeldAmount` and `captureRejectsACommissionToANonAgentWallet` |
+| Only money roles get a wallet | `WalletServiceImplTest.createWalletRejectsARoleWithoutAMoneyAccount` |
 | The audit trail cannot be edited or deleted (US-26) | `AuditLogAppendOnlyTest` |
 
 ## Open items for the team
 
-1. JWT issuing and validation (security owner): login must return the token and the filter must use
-   the user id as the principal name, which `CurrentUser` already expects. The ADMIN/AGENT checks
-   (`@PreAuthorize`) only become real when the filter maps `users.user_type` to authorities.
+1. JWT issuing (security owner): the filter and validation are merged, but `POST /api/auth/login`
+   must still return a signed token. `CurrentUser` now reads the `AuthenticatedUser` principal from
+   that filter, and the ADMIN/AGENT/SUPPORT matchers rely on the role claim.
 2. `V2_3` must add `ledger_entries.payment_id` as a foreign key. Wallet tests then need a payment
    fixture, because a hold may not reference a missing payment.
 3. Payment Processing should call `LimitService.dailyLimit(level)` (Basic 5,000 / Verified 30,000)

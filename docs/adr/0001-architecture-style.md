@@ -66,8 +66,9 @@ exception that leaves its module lives in `service`, never in `exception`.
 
 `controller` was added on 2026-12-13: the inbound web adapter is not published behaviour, so it
 must not sit in `service` where another module could import it. `enums` and `strategy` were
-added the same day because Sprint 1 placed `LedgerEntryType`, `UserStatus` and the fee pricing
-classes in them; they are implementation details, not part of the module's surface. The
+added the same day because Sprint 1 placed `UserStatus`, `VerificationLevel` and the fee
+pricing classes in them; they are implementation details, not part of the module's surface.
+`LedgerEntryType` stays on the ledger aggregate in `wallet/entity` for the same reason. The
 published surface remains `service` + `dto`.
 
 **Identity and money are two packages.** The brief groups Accounts & Wallet as one module, but
@@ -82,14 +83,15 @@ from:
 
 | Class | Package | Why |
 |---|---|---|
-| `User`, `UserStatus`, `VerificationLevel` | `accounts/entity` | identity aggregate and its value types; only Accounts writes them |
+| `User` | `accounts/entity` | identity aggregate; only Accounts writes it |
+| `UserStatus`, `VerificationLevel` | `accounts/enums` | module-owned enums; `UserView` exposes their names as strings |
 | `UserRepository` (the port) | `accounts/repository` | persistence port owned by Accounts |
 | `AccountService` | `accounts/service` | published behaviour: registration, login and role management |
 | `Payment`, `PaymentStatus`, `PaymentStatusHistory` | `payment/entity` | aggregate and its value types; nothing outside Payment Processing may touch them |
 | `PaymentRepository` (the port) | `payment/repository` | persistence port; the owning module sees it, no other module can |
 | `BillerAdapter`, `BillerAdapterRegistry`, `BillerCallbackHandler` | `integration/service` | the surface Payment Processing calls |
 | `BillerPaymentRequest`, `BillerResult`, `FailureReason` | `integration/dto` | shapes that cross the boundary; `Payment`'s failure API takes a code and a message, and the payment service maps `FailureReason` into them (ADR-0002) |
-| `LedgerEntryType`, `UserStatus` | `<module>/enums` | module-owned enums; another module names the value through a `dto` field, never by importing the enum |
+| `LedgerEntryType` | `wallet/entity` | ledger value type on the aggregate; `LedgerEntryView` exposes its name as a string |
 | `FixedFeeStrategy`, `PercentageFeeStrategy`, `TieredFeeStrategy` | `fees/strategy` | pricing implementations; the module exposes `FeeService`, not the classes |
 | `Money` | `com.uni.paylink` | shared kernel: a value type used by wallet and payment alike, so it belongs to no module |
 | `UserType` | `com.uni.paylink` | shared kernel: accounts stores it, wallet copies it, security turns it into an authority; putting it in either module would create a cycle |
@@ -120,6 +122,12 @@ identity/money split, and `platform` is the cross-cutting tenth. `audit_log`,
 not own them. `AuditService` is called by the feature modules; `platform` depends on no feature
 module.
 
+`web`, `config` and `security` are shared infrastructure packages, not modules. `config` wires
+the security filter chain, OpenAPI and the clock; `security` issues and validates JWTs and
+defines `AuthenticatedUser`; `web` holds `CurrentUser` and the shared `ApiError`. They sit at
+the application edge, depend on no feature module, and the module rules below do not apply to
+them.
+
 **Boundary rules**, automated in `ModuleBoundaryTest` rather than trusted to review (TECH-12):
 
 1. A module's `entity`, `repository`, `exception`, `enums`, `strategy` and `controller` packages
@@ -136,8 +144,8 @@ Two further rules follow from these and are enforced by review:
 
 Rules 1 and 2 are the only ones expressible as a cheap ArchUnit check; rule 3 is the same
 statement as rule 1 applied to the module-private packages; rule 4 is what keeps rule 3
-checkable. The test's module list includes `accounts` and the extra private packages in the
-Sprint 1 PR; `platform` joins the list when the audit PR adds that package.
+checkable. The test's module list includes `accounts`, the extra private packages and
+`platform`.
 
 ## Options considered
 

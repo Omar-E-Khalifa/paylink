@@ -50,7 +50,7 @@ One database, one schema, and **exactly one owning module per table**.
 | Payment Processing | `payments`, `payment_status_history`, `refunds` | `V2_3`, `V3_1` |
 | Biller Catalog | `billers`, `biller_services`, `biller_fields` | `V2_2` |
 | Biller Integration | `processed_callbacks` | `V2_3` if needed |
-| Fees & Commissions | `fee_rules`, `fee_promotions`, `fee_rule_changes`, `limit_rule_changes` | `V2_4`, `V2_5` |
+| Fees & Commissions | `fee_rules`, `fee_promotions`, `fee_rule_changes`, `limit_rules`, `limit_rule_changes` | `V2_4`, `V2_5` |
 | Notifications | `notifications` | — |
 | Fraud Checks | `account_blocks` | — |
 | Reconciliation | `reconciliation_runs`, `settlement_records`, `reconciliation_diffs` | `V3_1` |
@@ -114,7 +114,7 @@ two forward promises that constrain us — `ledger_entries.payment_id` "FK added
 | `V2_2` | catalog | `billers`, `biller_services`, `biller_fields`; the seeded service codes that `fee_rules` quotes by code |
 | `V2_3` | payment, integration | `payments`, `payment_status_history`; `payments.retry_of` self-FK; FKs `customer_id`/`agent_id` → `users`, `wallet_id` → `wallets`, `biller_id`/`service_id` → `billers`/`biller_services`; `ux_payments_one_inflight_bill`; the promised `ledger_entries.payment_id` FK; `processed_callbacks` if the callback review keeps it |
 | `V2_4` | fees | `fee_rules`, `fee_promotions` and the brief's five seeded services |
-| `V2_5` | fees, accounts | `fee_rule_changes`, `limit_rule_changes` and the seeded daily limits (Basic 5,000 / Verified 30,000) |
+| `V2_5` | fees, accounts | `fee_rule_changes`, `limit_rules`, `limit_rule_changes` and the seeded daily limits (Basic 5,000 / Verified 30,000) |
 | `V2_6` | platform | `audit_log` with its append-only trigger |
 | `V3_1` | payment, reconciliation | `refunds` and the promised `refund_id` FK; `reconciliation_runs`, `settlement_records`, `reconciliation_diffs` |
 
@@ -124,7 +124,11 @@ owner rather than pretending one module wrote it. **Versions are reserved in the
 A PR that needs a new migration appends a row in the same PR and takes the next free version;
 an applied file is never edited. This replaces the Sprint 0 rule "numbers are confirmed at
 merge": with three people writing in parallel, merge-day renumbering is the conflict we are
-trying to prevent.
+trying to prevent. Reserving numbers does not change Flyway's rule: it applies the chain in
+order and refuses a version lower than the highest already applied. `V2_4`-`V2_6` (fees and
+platform) therefore merge only after `V2_2`/`V2_3` (catalog and payment). If the Sprint 1 branch
+has to land first, its files are renumbered to the next free versions in the merge PR rather
+than applied out of order, because a shared database that has seen `2.5` will reject `2.2`.
 
 `ux_ledger_reference` is the one `V1` decision this plan reverses: it is globally unique today,
 so two customers cannot both top up with `"topup-1"`. The replacement is
@@ -135,8 +139,8 @@ requirement actually means.
 
 1. **ArchUnit** — no class outside a module may depend on that module's `entity`,
    `repository`, `exception`, `enums`, `strategy` or `controller` packages.
-   `ModuleBoundaryTest` (ADR-0001; the Sprint 1 PR adds `accounts` and the extra private
-   packages; the audit PR adds `platform`).
+   `ModuleBoundaryTest` (ADR-0001; the Sprint 1 PR adds `accounts`, the extra private packages
+   and `platform`).
 2. **Flyway** — one owning module per table, the creating file names it, and the version is
    reserved in the table above before the file is written.
 3. **Review** — a pull request that writes another module's table is rejected, and the
