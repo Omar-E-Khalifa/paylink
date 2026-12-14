@@ -100,10 +100,9 @@ Numbering follows the V2 series agreed after the V1 forward promises:
 | `V2_5__fee_and_limit_changes.sql` | Member 1 | fee/limit audit tables and the seeded daily limits |
 | `V2_6__audit_log.sql` | Member 3 | append-only `audit_log` and its trigger (US-26) |
 
-V1 stays untouched; every correction is an ALTER in V2.1. `V2_4`, `V2_5` and `V2_6` merge after
-`V2_2`/`V2_3`, so Flyway applies the chain in order on an existing database. A branch that has to
-land first is renumbered to the next free versions in its merge PR instead of applying `2.2`/`2.3`
-after `2.5`.
+V1 stays untouched; every correction is an ALTER in V2.1. If the catalog/payment branch lands
+first, `V2_4`-`V2_6` merge after `V2_2`/`V2_3`; if this branch lands first, M2 renumbers its
+still-unmerged `V2_2`/`V2_3` to the next free versions. Either way Flyway reads the chain in order.
 
 ## Tests
 

@@ -124,11 +124,11 @@ owner rather than pretending one module wrote it. **Versions are reserved in the
 A PR that needs a new migration appends a row in the same PR and takes the next free version;
 an applied file is never edited. This replaces the Sprint 0 rule "numbers are confirmed at
 merge": with three people writing in parallel, merge-day renumbering is the conflict we are
-trying to prevent. Reserving numbers does not change Flyway's rule: it applies the chain in
-order and refuses a version lower than the highest already applied. `V2_4`-`V2_6` (fees and
-platform) therefore merge only after `V2_2`/`V2_3` (catalog and payment). If the Sprint 1 branch
-has to land first, its files are renumbered to the next free versions in the merge PR rather
-than applied out of order, because a shared database that has seen `2.5` will reject `2.2`.
+trying to prevent. Reserving numbers does not change Flyway's rule: it applies the chain in order and refuses a
+version lower than the highest already applied. `V2_4`-`V2_6` (fees and platform) therefore merge
+after `V2_2`/`V2_3` (catalog and payment) when that branch lands first. If the Sprint 1 branch
+lands first, M2 renumbers its still-unmerged `V2_2`/`V2_3` to the next free versions instead,
+because a shared database that has seen `2.6` will reject `2.2`.
 
 `ux_ledger_reference` is the one `V1` decision this plan reverses: it is globally unique today,
 so two customers cannot both top up with `"topup-1"`. The replacement is
