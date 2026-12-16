@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.uni.paylink.accounts.service.AccountService;
+import com.uni.paylink.catalog.service.CatalogAdminService;
+import com.uni.paylink.catalog.service.CatalogBrowsingService;
 import com.uni.paylink.fees.service.FeeAdminService;
 import com.uni.paylink.fees.service.FeeService;
 import com.uni.paylink.fees.service.LimitService;
@@ -79,6 +81,12 @@ class SecurityFilterChainTest {
 
     @MockitoBean
     private AccountBlockRepository accountBlockRepository;
+
+    @MockitoBean
+    private CatalogAdminService catalogAdminService;
+
+    @MockitoBean
+    private CatalogBrowsingService catalogBrowsingService;
 
     @Test
     void actuatorHealthIsPublicAndReportsUp() throws Exception {
