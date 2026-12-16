@@ -10,6 +10,8 @@ import com.uni.paylink.accounts.service.AccountService;
 import com.uni.paylink.fees.service.FeeAdminService;
 import com.uni.paylink.fees.service.FeeService;
 import com.uni.paylink.fees.service.LimitService;
+import com.uni.paylink.payment.repository.PaymentRepository;
+import com.uni.paylink.payment.service.PaymentService;
 import com.uni.paylink.platform.service.AuditService;
 import com.uni.paylink.security.AuthenticatedUser;
 import com.uni.paylink.security.JwtService;
@@ -75,6 +77,12 @@ class SecurityFilterChainTest {
 
     @MockitoBean
     private AuditService auditService;
+
+    @MockitoBean
+    private PaymentService paymentService;
+
+    @MockitoBean
+    private PaymentRepository paymentRepository;
 
     @Test
     void actuatorHealthIsPublicAndReportsUp() throws Exception {
