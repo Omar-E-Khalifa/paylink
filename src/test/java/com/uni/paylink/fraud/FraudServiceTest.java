@@ -9,7 +9,6 @@ import com.uni.paylink.FraudCheckService;
 import com.uni.paylink.FraudCheckService.Command;
 import com.uni.paylink.FraudCheckService.Decision;
 import com.uni.paylink.Money;
-import com.uni.paylink.UserType;
 import com.uni.paylink.accounts.dto.RegisterRequest;
 import com.uni.paylink.accounts.dto.UserView;
 import com.uni.paylink.accounts.service.AccountService;
