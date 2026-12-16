@@ -69,7 +69,7 @@ final class PaymentFixture {
     static PaymentProperties properties() {
         return new PaymentProperties("Africa/Cairo",
                 List.of(Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(15)),
-                Duration.ofMinutes(5));
+                Duration.ofMinutes(5), "test-only-agent-code-secret", Duration.ofMinutes(10));
     }
 
     static Money egp(String value) {

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
 import com.uni.paylink.Money;
+import com.uni.paylink.UserType;
 import com.uni.paylink.accounts.dto.RegisterRequest;
 import com.uni.paylink.accounts.dto.UserView;
 import com.uni.paylink.accounts.service.AccountService;
@@ -13,6 +14,8 @@ import com.uni.paylink.integration.dto.BillerCode;
 import com.uni.paylink.integration.dto.BillerResult;
 import com.uni.paylink.integration.dto.FailureReason;
 import com.uni.paylink.integration.service.BillerAdapterRegistry;
+import com.uni.paylink.payment.dto.AgentCodeView;
+import com.uni.paylink.payment.dto.AgentPayRequest;
 import com.uni.paylink.payment.dto.PayBillRequest;
 import com.uni.paylink.payment.dto.PaymentDetailsView;
 import com.uni.paylink.payment.dto.PaymentView;
@@ -160,6 +163,26 @@ class PaymentPersistenceTest extends DatabaseTest {
         assertEquals(0, electroCo.payCalls.get());
         assertEquals(0, jdbc.queryForObject(
                 "SELECT count(*) FROM ledger_entries WHERE payment_id = ?", Integer.class, rejected.id()));
+    }
+
+    @Test
+    void anAgentPaymentCreditsTheCommissionToTheAgentsWallet() {
+        electroCo.payResults.add(BillerResult.success("EC-DB-AG"));
+        UserView agent = accounts.createAccount(new RegisterRequest("Persistence Agent",
+                "agent-" + UUID.randomUUID() + "@example.com", "+2012" + digits(8), "password123"),
+                UserType.AGENT, WalletService.SYSTEM_ACTOR_ID);
+        String meter = digits(11);
+        AgentCodeView code = payments.issueAgentCode(customer, new PayBillRequest(ELECTRICITY,
+                Map.of("meterNumber", meter), new BigDecimal("350.00")));
+
+        PaymentView paid = payments.payAsAgent(agent.id(), new AgentPayRequest(customer, ELECTRICITY,
+                Map.of("meterNumber", meter), new BigDecimal("350.00"), code.code()));
+
+        assertEquals("COMPLETED", paid.status());
+        assertEquals(new WalletBalance(egp("647.50"), egp("0.00")), wallets.getBalance(walletId));
+        assertEquals(egp("1.00"), wallets.getAvailableBalance(wallets.getWalletId(agent.id())));
+        assertEquals(agent.id(), jdbc.queryForObject(
+                "SELECT agent_id FROM payments WHERE id = ?", UUID.class, paid.id()));
     }
 
     @Test
