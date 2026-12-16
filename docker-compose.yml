@@ -12,6 +12,7 @@ services:
       BILLERS_ELECTROCO_URL: http://electroco-mock:9001
       BILLERS_AQUACO_URL: http://aquaco-mock:9002
       BILLERS_TOPUPNET_URL: http://topupnet-mock:9003
+      BILLERS_TOPUPNET_CALLBACK_URL: http://app:8080/api/integration/callbacks/topupnet
     depends_on:
       db:
         condition: service_healthy
