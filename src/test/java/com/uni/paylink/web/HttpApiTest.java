@@ -1,6 +1,9 @@
 package com.uni.paylink.web;
 
+import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.hasItems;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -26,6 +29,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * The HTTP edge of Sprint 1: field validation, the JWT role rules and the audited verification
@@ -49,6 +55,9 @@ class HttpApiTest extends DatabaseTest {
 
     @Autowired
     private WalletService wallets;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @Test
     void registrationListsEveryRejectedField() throws Exception {
@@ -179,6 +188,48 @@ class HttpApiTest extends DatabaseTest {
         assertEquals(new Money(new java.math.BigDecimal("10.00")),
                 wallets.getAvailableBalance(walletId));
         assertEquals(1, wallets.getTransactionHistory(walletId).size());
+    }
+
+    @Test
+    void loginIssuesASignedJwtThatAuthenticatesProtectedRoutes() throws Exception {
+        RegisterRequest registration = request("Login Customer");
+        UserView created = accounts.register(registration);
+        String loginBody = "{\"email\":\"" + registration.email()
+                + "\",\"password\":\"" + registration.password() + "\"}";
+
+        MvcResult result = mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken", not(emptyOrNullString())))
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.expiresIn", greaterThan(0)))
+                .andExpect(jsonPath("$.user.id").value(created.id().toString()))
+                .andExpect(jsonPath("$.user.email").value(created.email()))
+                .andExpect(jsonPath("$.user.userType").value("CUSTOMER"))
+                .andReturn();
+
+        JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
+        String token = json.get("accessToken").asString();
+
+        mvc.perform(get("/api/accounts/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(created.id().toString()));
+    }
+
+    @Test
+    void loginRejectsInvalidCredentialsWithUnauthorized() throws Exception {
+        RegisterRequest registration = request("Bad Password Customer");
+        accounts.register(registration);
+        String wrongPasswordBody = "{\"email\":\"" + registration.email()
+                + "\",\"password\":\"wrong-password\"}";
+
+        mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(wrongPasswordBody))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("invalid_credentials"));
     }
 
     private static RegisterRequest request(String name) {
