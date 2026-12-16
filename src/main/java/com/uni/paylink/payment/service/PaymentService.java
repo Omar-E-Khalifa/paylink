@@ -7,7 +7,6 @@ import com.uni.paylink.PaymentCompletedEvent;
 import com.uni.paylink.PaymentEvent;
 import com.uni.paylink.PaymentFailedEvent;
 import com.uni.paylink.catalog.dto.BillerServiceView;
-import com.uni.paylink.catalog.dto.ServiceFieldView;
 import com.uni.paylink.catalog.service.BillerCatalog;
 import com.uni.paylink.fees.service.CommissionService;
 import com.uni.paylink.fees.service.FeeService;
@@ -47,14 +46,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -149,8 +146,8 @@ public class PaymentService {
     public BillQuote inquire(UUID customerId, BillInquiryRequest request) {
         Objects.requireNonNull(customerId, "customerId");
         BillerServiceView service = activeService(request.serviceId());
-        Map<String, String> fields = knownFields(service, request.fields());
-        String account = accountIdentifier(service, fields);
+        Map<String, String> fields = BillInputRules.knownFields(service, request.fields());
+        String account = BillInputRules.accountIdentifier(service, fields);
         BillerAdapter adapter = adapterFor(service);
 
         InquiryResult bill;
@@ -172,7 +169,7 @@ public class PaymentService {
         if (amount == null) {
             throw new InvalidBillRequestException("amount", "is required for this service");
         }
-        requireInRange(service, amount);
+        BillInputRules.requireInRange(service, amount);
         Money fee = fees.quote(service.serviceCode(), amount).fee();
         return new BillQuote(service.serviceId(), service.billerCode(), service.serviceCode(), account,
                 amount, fee, amount.add(fee), bill.billerReference());
@@ -192,8 +189,8 @@ public class PaymentService {
         }
         BillerServiceView service = catalog.findService(request.serviceId())
                 .orElseThrow(() -> new ServiceNotAvailableException(request.serviceId()));
-        Map<String, String> fields = knownFields(service, request.fields());
-        String account = accountIdentifier(service, fields);
+        Map<String, String> fields = BillInputRules.knownFields(service, request.fields());
+        String account = BillInputRules.accountIdentifier(service, fields);
         Money amount = new Money(request.amount());
 
         Optional<Payment> earlier = payments.findByCustomerIdAndIdempotencyKey(customerId, idempotencyKey);
@@ -204,7 +201,7 @@ public class PaymentService {
         if (!service.active()) {
             throw new ServiceNotAvailableException(service.serviceId());
         }
-        requireInRange(service, amount);
+        BillInputRules.requireInRange(service, amount);
         BillerAdapter adapter = adapterFor(service);
         Money fee = fees.quote(service.serviceCode(), amount).fee();
         UUID walletId = wallets.getWalletId(customerId);
@@ -470,55 +467,12 @@ public class PaymentService {
         };
     }
 
-    // ---- catalog rules (US-06, US-07) ------------------------------------------------------
+    // ---- catalog (US-06) --------------------------------------------------------------------
 
     private BillerServiceView activeService(UUID serviceId) {
         return catalog.findService(serviceId)
                 .filter(BillerServiceView::active)
                 .orElseThrow(() -> new ServiceNotAvailableException(serviceId));
-    }
-
-    /** The service's own fields only, so stray keys and null values never reach a biller. */
-    private static Map<String, String> knownFields(BillerServiceView service, Map<String, String> sent) {
-        Map<String, String> fields = new LinkedHashMap<>();
-        for (ServiceFieldView field : service.fields()) {
-            String value = sent == null ? null : sent.get(field.name());
-            if (value != null && !value.isBlank()) {
-                fields.put(field.name(), value.trim());
-            }
-        }
-        return fields;
-    }
-
-    /**
-     * Checks every field (US-07: a missing one is named) and returns the first field's value, the
-     * identifier of the bill (meter, account or phone number).
-     */
-    private static String accountIdentifier(BillerServiceView service, Map<String, String> fields) {
-        for (ServiceFieldView field : service.fields()) {
-            String value = fields.get(field.name());
-            if (value == null) {
-                if (field.required()) {
-                    throw new InvalidBillRequestException(field.name(), "is required");
-                }
-                continue;
-            }
-            if (field.pattern() != null && !Pattern.matches(field.pattern(), value)) {
-                throw new InvalidBillRequestException(field.name(), "has an invalid format");
-            }
-        }
-        return service.fields().stream()
-                .map(field -> fields.get(field.name()))
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElseThrow(() -> new InvalidBillRequestException("fields", "must identify the bill"));
-    }
-
-    private static void requireInRange(BillerServiceView service, Money amount) {
-        if (amount.compareTo(service.minAmount()) < 0 || amount.isGreaterThan(service.maxAmount())) {
-            throw new InvalidBillRequestException("amount", "must be between "
-                    + service.minAmount().amount() + " and " + service.maxAmount().amount() + " EGP");
-        }
     }
 
     private BillerAdapter adapterFor(BillerServiceView service) {
