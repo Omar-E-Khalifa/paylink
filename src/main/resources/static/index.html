@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PayLink — Bill Payment &amp; Wallet Console</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    header {
+      max-width: 1080px;
+      margin: 0 auto 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .badge {
+      font-size: 0.85rem;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.authed { border-color: var(--ok); color: var(--ok); }
+    main {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 1.05rem; color: var(--accent); }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin: 8px 0 4px; }
+    input, select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b1220;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    .row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    button {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent);
+      color: #082f49;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.88rem;
+    }
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    pre {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      overflow-x: auto;
+      font-size: 0.8rem;
+      max-height: 280px;
+      margin: 0;
+    }
+    .full { grid-column: 1 / -1; }
+    .status-ok { color: var(--ok); }
+    .status-err { color: var(--err); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>PayLink Console</h1>
+      <small style="color: var(--muted)">Minimal UI for Auth, Wallet, Bill Payments &amp; Notifications</small>
+    </div>
+    <div id="authBadge" class="badge">Not signed in</div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>1. Register / Login</h2>
+      <label>Full Name (Register only)</label>
+      <input id="fullName" placeholder="Omar Khalifa" />
+      <label>Email</label>
+      <input id="email" type="email" placeholder="omar@example.com" />
+      <label>Phone (Register only)</label>
+      <input id="phone" placeholder="+201012345678" />
+      <label>Password</label>
+      <input id="password" type="password" placeholder="password123" />
+      <div class="row">
+        <button onclick="register()">Register</button>
+        <button onclick="login()">Login (JWT)</button>
+        <button class="secondary" onclick="logout()">Logout</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Wallet &amp; Top-Up</h2>
+      <label>Top-Up Reference (Idempotency)</label>
+      <input id="topupRef" placeholder="topup-001" />
+      <label>Amount (EGP)</label>
+      <input id="topupAmount" type="number" step="0.01" value="500.00" />
+      <div class="row">
+        <button onclick="topUp()">Top Up</button>
+        <button class="secondary" onclick="getWallet()">My Wallet</button>
+        <button class="secondary" onclick="getTransactions()">Ledger</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. Bill Inquiry &amp; Payment</h2>
+      <label>Biller</label>
+      <select id="billerCode">
+        <option value="ELECTROCO">ELECTROCO (Electricity)</option>
+        <option value="AQUACO">AQUACO (Water)</option>
+        <option value="TOPUPNET">TOPUPNET (Mobile)</option>
+      </select>
+      <label>Service Code</label>
+      <select id="serviceCode">
+        <option value="ELECTRICITY">ELECTRICITY</option>
+        <option value="WATER">WATER</option>
+        <option value="MOBILE">MOBILE</option>
+      </select>
+      <label>Account / Meter / Phone</label>
+      <input id="accountIdentifier" placeholder="12345678" />
+      <label>Amount (EGP)</label>
+      <input id="billAmount" type="number" step="0.01" value="100.00" />
+      <label>Idempotency Key</label>
+      <input id="idempotencyKey" placeholder="pay-001" />
+      <div class="row">
+        <button class="secondary" onclick="inquire()">Inquire</button>
+        <button onclick="payBill()">Pay Bill</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>4. Notifications &amp; Profile</h2>
+      <div class="row">
+        <button onclick="getMe()">My Profile</button>
+        <button onclick="getNotifications()">My Notifications</button>
+        <button class="secondary" onclick="checkHealth()">Health Check</button>
+      </div>
+      <p style="color: var(--muted); font-size: 0.82rem; margin-top: 12px;">
+        Swagger UI is also available at <a href="/swagger-ui.html" style="color: var(--accent)">/swagger-ui.html</a>.
+      </p>
+    </section>
+
+    <section class="card full">
+      <h2>API Response <span id="respStatus" style="font-size: 0.85rem; margin-left: 8px;"></span></h2>
+      <pre id="output">Ready.</pre>
+    </section>
+  </main>
+
+  <script>
+    let jwtToken = localStorage.getItem("paylink_jwt") || "";
+    updateBadge();
+
+    function updateBadge() {
+      const el = document.getElementById("authBadge");
+      if (jwtToken) {
+        el.textContent = "JWT Active";
+        el.className = "badge authed";
+      } else {
+        el.textContent = "Not signed in";
+        el.className = "badge";
+      }
+    }
+
+    async function api(method, path, body) {
+      const headers = { "Content-Type": "application/json" };
+      if (jwtToken) headers["Authorization"] = "Bearer " + jwtToken;
+      const res = await fetch(path, {
+        method,
+        headers,
+        body: body ? JSON.stringify(body) : undefined
+      });
+      const text = await res.text();
+      let parsed = text;
+      try { parsed = JSON.stringify(JSON.parse(text), null, 2); } catch (_) {}
+      const statusEl = document.getElementById("respStatus");
+      statusEl.textContent = `${method} ${path} -> ${res.status}`;
+      statusEl.className = res.ok ? "status-ok" : "status-err";
+      document.getElementById("output").textContent = parsed || "(empty)";
+      return { ok: res.ok, status: res.status, text };
+    }
+
+    async function register() {
+      await api("POST", "/api/auth/register", {
+        fullName: document.getElementById("fullName").value,
+        email: document.getElementById("email").value,
+        phone: document.getElementById("phone").value,
+        password: document.getElementById("password").value
+      });
+    }
+
+    async function login() {
+      const res = await api("POST", "/api/auth/login", {
+        email: document.getElementById("email").value,
+        password: document.getElementById("password").value
+      });
+      if (res.ok) {
+        const data = JSON.parse(res.text);
+        jwtToken = data.accessToken || "";
+        localStorage.setItem("paylink_jwt", jwtToken);
+        updateBadge();
+      }
+    }
+
+    function logout() {
+      jwtToken = "";
+      localStorage.removeItem("paylink_jwt");
+      updateBadge();
+      document.getElementById("output").textContent = "Signed out.";
+    }
+
+    function topUp() {
+      const ref = document.getElementById("topupRef").value || ("topup-" + Date.now());
+      api("POST", "/api/wallets/me/top-ups", {
+        reference: ref,
+        amount: parseFloat(document.getElementById("topupAmount").value)
+      });
+    }
+
+    function getWallet() { api("GET", "/api/wallets/me"); }
+    function getTransactions() { api("GET", "/api/wallets/me/transactions"); }
+    function getMe() { api("GET", "/api/accounts/me"); }
+    function getNotifications() { api("GET", "/api/notifications/me"); }
+    function checkHealth() { api("GET", "/actuator/health"); }
+
+    function billPayload(includeIdempotency) {
+      const billerCode = document.getElementById("billerCode").value;
+      const serviceCode = document.getElementById("serviceCode").value;
+      const accountIdentifier = document.getElementById("accountIdentifier").value;
+      const amount = parseFloat(document.getElementById("billAmount").value);
+      const payload = { billerCode, serviceCode, accountIdentifier, amount };
+      if (includeIdempotency) {
+        payload.idempotencyKey = document.getElementById("idempotencyKey").value || ("pay-" + Date.now());
+      }
+      return payload;
+    }
+
+    function inquire() { api("POST", "/api/payments/inquire", billPayload(false)); }
+    function payBill() { api("POST", "/api/payments", billPayload(true)); }
+  </script>
+</body>
+</html>
