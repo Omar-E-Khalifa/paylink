@@ -58,4 +58,16 @@ class ModuleBoundaryTest {
                 .because("a cycle between modules means the boundary is already broken")
                 .check(CLASSES);
     }
+
+    @Test
+    void sharedKernelDoesNotImportAnyModule() {
+        String[] modulePackages = MODULES.stream()
+                .map(module -> BASE + module + "..")
+                .toArray(String[]::new);
+        noClasses()
+                .that().resideInAPackage("com.uni.paylink")
+                .should().dependOnClassesThat().resideInAnyPackage(modulePackages)
+                .because("root contracts are the shared kernel; importing a module would create a cycle")
+                .check(CLASSES);
+    }
 }
