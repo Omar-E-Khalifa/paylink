@@ -51,7 +51,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -152,34 +151,33 @@ public class PaymentService {
     /** Amount, fee and total of a bill. Nothing is created and no money moves. */
     public BillQuote inquire(UUID customerId, BillInquiryRequest request) {
         Objects.requireNonNull(customerId, "customerId");
-        BillerServiceView service = activeService(request.serviceId());
-        Map<String, String> fields = BillInputRules.knownFields(service, request.fields());
-        String account = BillInputRules.accountIdentifier(service, fields);
+        RequestedBill bill = RequestedBill.of(activeService(request.serviceId()), request.fields());
+        BillerServiceView service = bill.service();
         BillerAdapter adapter = adapterFor(service);
 
-        InquiryResult bill;
+        InquiryResult answer;
         try {
-            bill = adapter.inquire(new InquiryRequest(adapter.code(), fields));
+            answer = adapter.inquire(new InquiryRequest(adapter.code(), bill.fields()));
         } catch (RuntimeException unexpected) {
             LOG.warn("Inquiry to {} failed: {}", service.billerCode(), unexpected.toString());
             throw new BillerUnavailableException(service.billerCode());
         }
-        if (!bill.found()) {
-            FailureReason reason = bill.reason() == null ? FailureReason.UNKNOWN_ERROR : bill.reason();
+        if (!answer.found()) {
+            FailureReason reason = answer.reason() == null ? FailureReason.UNKNOWN_ERROR : answer.reason();
             if (reason == FailureReason.BILLER_UNAVAILABLE) {
                 throw new BillerUnavailableException(service.billerCode());
             }
             throw new BillNotFoundException(reason.name(), reason.message());
         }
 
-        Money amount = request.amount() != null ? new Money(request.amount()) : bill.amountDue();
+        Money amount = request.amount() != null ? new Money(request.amount()) : answer.amountDue();
         if (amount == null) {
             throw new InvalidBillRequestException("amount", "is required for this service");
         }
         BillInputRules.requireInRange(service, amount);
         Money fee = fees.quote(service.serviceCode(), amount).fee();
-        return new BillQuote(service.serviceId(), service.billerCode(), service.serviceCode(), account,
-                amount, fee, amount.add(fee), bill.billerReference());
+        return new BillQuote(service.serviceId(), service.billerCode(), service.serviceCode(), bill.account(),
+                amount, fee, amount.add(fee), answer.billerReference());
     }
 
     // ---- payment (US-10 to US-14) ---------------------------------------------------------
@@ -194,15 +192,14 @@ public class PaymentService {
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             throw new InvalidBillRequestException("Idempotency-Key", "header is required");
         }
-        BillerServiceView service = catalog.findService(request.serviceId())
-                .orElseThrow(() -> new ServiceNotAvailableException(request.serviceId()));
-        Map<String, String> fields = BillInputRules.knownFields(service, request.fields());
-        String account = BillInputRules.accountIdentifier(service, fields);
-        return pay(customerId, null, idempotencyKey, service, fields, account, new Money(request.amount()));
+        RequestedBill bill = RequestedBill.of(anyService(request.serviceId()), request.fields());
+        return pay(customerId, null, idempotencyKey, bill, new Money(request.amount()));
     }
 
-    private PaymentView pay(UUID customerId, UUID agentId, String idempotencyKey, BillerServiceView service,
-            Map<String, String> fields, String account, Money amount) {
+    private PaymentView pay(UUID customerId, UUID agentId, String idempotencyKey, RequestedBill bill,
+            Money amount) {
+        BillerServiceView service = bill.service();
+        String account = bill.account();
         Optional<Payment> earlier = payments.findByCustomerIdAndIdempotencyKey(customerId, idempotencyKey);
         if (earlier.isPresent()) {
             earlier.get().assertSameRequestAs(service.billerId(), service.serviceId(), account, amount);
@@ -235,7 +232,7 @@ public class PaymentService {
         }
 
         BillerOutcome outcome = callBiller(adapter,
-                new BillerPaymentRequest(sent.getReference(), adapter.code(), fields, amount));
+                new BillerPaymentRequest(sent.getReference(), adapter.code(), bill.fields(), amount));
         TransitionSource source = outcome.kind() == BillerOutcome.Kind.NO_ANSWER
                 ? TransitionSource.TIMEOUT : TransitionSource.BILLER_RESPONSE;
         return view(settle(sent.getReference(), outcome, source, service), service);
@@ -249,12 +246,10 @@ public class PaymentService {
      */
     public AgentCodeView issueAgentCode(UUID customerId, PayBillRequest request) {
         Objects.requireNonNull(customerId, "customerId");
-        BillerServiceView service = activeService(request.serviceId());
-        Map<String, String> fields = BillInputRules.knownFields(service, request.fields());
-        String account = BillInputRules.accountIdentifier(service, fields);
+        RequestedBill bill = RequestedBill.of(activeService(request.serviceId()), request.fields());
         Money amount = new Money(request.amount());
-        BillInputRules.requireInRange(service, amount);
-        return agentCodes.issue(customerId, service.serviceId(), account, amount);
+        BillInputRules.requireInRange(bill.service(), amount);
+        return agentCodes.issue(customerId, bill.service().serviceId(), bill.account(), amount);
     }
 
     /**
@@ -265,10 +260,9 @@ public class PaymentService {
      */
     public PaymentView payAsAgent(UUID agentId, AgentPayRequest request) {
         Objects.requireNonNull(agentId, "agentId");
-        BillerServiceView service = catalog.findService(request.serviceId())
-                .orElseThrow(() -> new ServiceNotAvailableException(request.serviceId()));
-        Map<String, String> fields = BillInputRules.knownFields(service, request.fields());
-        String account = BillInputRules.accountIdentifier(service, fields);
+        RequestedBill bill = RequestedBill.of(anyService(request.serviceId()), request.fields());
+        BillerServiceView service = bill.service();
+        String account = bill.account();
         Money amount = new Money(request.amount());
         String idempotencyKey = "agent:" + agentId + ":" + request.confirmationCode();
 
@@ -284,7 +278,7 @@ public class PaymentService {
             LOG.warn("Agent {} sent a wrong confirmation code for customer {}", agentId, request.customerId());
             throw new InvalidConfirmationCodeException();
         }
-        return pay(request.customerId(), agentId, idempotencyKey, service, fields, account, amount);
+        return pay(request.customerId(), agentId, idempotencyKey, bill, amount);
     }
 
     /** A payment the agent made; any other reference reads as not found. */
@@ -630,6 +624,11 @@ public class PaymentService {
     }
 
     // ---- catalog (US-06) --------------------------------------------------------------------
+
+    /** Any catalog service, disabled ones too: a replay of an old request must still be answered. */
+    private BillerServiceView anyService(UUID serviceId) {
+        return catalog.findService(serviceId).orElseThrow(() -> new ServiceNotAvailableException(serviceId));
+    }
 
     private BillerServiceView activeService(UUID serviceId) {
         return catalog.findService(serviceId)
