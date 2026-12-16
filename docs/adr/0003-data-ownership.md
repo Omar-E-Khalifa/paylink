@@ -8,13 +8,17 @@
 - **Revised:** 2026-12-10 — the SYSTEM seed states the user and wallet ids separately, the
   in-flight index names its statuses instead of saying "non-terminal", and enforcement covers
   the three module-private packages
+- **Revised:** 2026-12-13 — identity and money are separate owners (`accounts` owns `users`,
+  `wallet` owns `wallets` and `ledger_entries`); `biller_fields` is restored to the catalog
+  map because FR-7/US-07 require it; the Flyway numbers are reserved as `V2_1` … `V2_6` and
+  `V3_1` instead of being confirmed at merge
 - **Author:** Omar E. Khalifa
 - **Deciders:** the whole team (sign-off), architecture lead owns the record
 - **Related:** ADR-0001 (architecture style), ADR-0002 (module communication), NFR-01, NFR-05
 
 ## Context
 
-The system has 19 tables and eight modules, all sharing one PostgreSQL 16 database and one
+The system has 22 tables and ten module packages, all sharing one PostgreSQL 16 database and one
 Flyway migration chain; three of those tables exist today (`V1`). Money correctness (NFR-01)
 and auditability (NFR-05) both depend on knowing **who is allowed to write a row**, not just
 who reads it.
@@ -39,17 +43,23 @@ One database, one schema, and **exactly one owning module per table**.
 
 ### Ownership map
 
-| Module | Tables | Exists |
+| Module | Tables | Migration |
 |---|---|---|
-| Accounts & Wallet | `users`, `wallets`, `ledger_entries` | `V1` |
-| Payment Processing | `payments`, `payment_status_history`, `refunds` | — |
-| Biller Catalog | `billers`, `biller_services` | — |
-| Biller Integration | `processed_callbacks` | — |
-| Fees & Commissions | `fee_rules`, `fee_promotions` | — |
+| Accounts | `users` | `V1`, `V2_1` |
+| Wallet | `wallets`, `ledger_entries` | `V1`, `V2_1` |
+| Payment Processing | `payments`, `payment_status_history`, `refunds` | `V2_3`, `V3_1` |
+| Biller Catalog | `billers`, `biller_services`, `biller_fields` | `V2_2` |
+| Biller Integration | `processed_callbacks` | `V2_3` if needed |
+| Fees & Commissions | `fee_rules`, `fee_promotions`, `fee_rule_changes`, `limit_rules`, `limit_rule_changes` | `V2_4`, `V2_5` |
 | Notifications | `notifications` | — |
 | Fraud Checks | `account_blocks` | — |
-| Reconciliation | `reconciliation_runs`, `settlement_records`, `reconciliation_diffs` | — |
-| Platform (cross-cutting) | `system_settings`, `audit_log`, `event_outbox` | — |
+| Reconciliation | `reconciliation_runs`, `settlement_records`, `reconciliation_diffs` | `V3_1` |
+| Platform (cross-cutting) | `system_settings`, `audit_log`, `event_outbox` | `V2_6` for `audit_log` |
+
+The brief's "Accounts & Wallet" is two owners because identity and money are two different
+write authorities: `accounts` writes `users`, `wallet` writes `wallets` and `ledger_entries`.
+The dependency is one-way (`accounts` → `wallet`); the wallet never reads `users`, so the two
+packages cannot form a cycle (ADR-0001).
 
 Notes on the map:
 
@@ -57,6 +67,16 @@ Notes on the map:
   `UNIQUE (customer_id, idempotency_key)`, because the payment row *is* the stored result of
   the original request. If the team later reverses that, the table joins Payment Processing's
   ownership — the map changes, the rule does not.
+- There is **no `agent_commissions` table**. A commission is two ledger entries written on
+  capture: `COMMISSION_PAYOUT` on the PayLink wallet and `COMMISSION_CREDIT` on the agent
+  wallet, both linked to the payment (rule L8). A separate table would be a second source of
+  truth for money that the ledger already records.
+- `biller_fields` is **not dropped**. FR-7 and US-07/US-08 require every biller service to
+  publish its required input fields (meter number for ElectroCo, phone number for TopUpNet) and
+  their validation. The Sprint 0 map omitted the table; this revision restores it. The field
+  rows belong to `biller_services` and are written only by Biller Catalog.
+- `audit_log` is append-only, like the ledger: a trigger rejects `UPDATE` and `DELETE`, so
+  US-26's "audit records cannot be edited or deleted" is enforced by the database.
 - There is **no `holds` table**. A hold is a `HOLD` row in `ledger_entries`, guarded by a
   partial unique index, so a second hold for the same payment cannot exist. The same mechanism
   gives **one in-flight payment per bill**: `ux_payments_one_inflight_bill` on
@@ -90,13 +110,25 @@ two forward promises that constrain us — `ledger_entries.payment_id` "FK added
 | File | Owners | Content |
 |---|---|---|
 | `V1` | wallet | `users`, `wallets`, `ledger_entries`, the append-only trigger, the two per-payment unique indexes |
-| `V2` | catalog, payment, wallet | `billers` and `biller_services`; `payments` and `payment_status_history`; `payments.retry_of` self-FK and the FKs `customer_id`/`agent_id` → `users`, `wallet_id` → `wallets`, `biller_id`/`service_id` → `billers`/`biller_services`; `ux_payments_one_inflight_bill`; `wallets` SYSTEM check + seed (user `…0001`, wallet `…0002`); `users.user_type` widened for `AUDITOR`; `ux_ledger_reference` narrowed from global to per-wallet for `TOP_UP`; the promised `ledger_entries.payment_id` FK |
-| `V3` | payment, reconciliation | `refunds` and the promised `refund_id` FK; `reconciliation_diffs` |
+| `V2_1` | accounts, wallet | `users.password_hash`; `AUDITOR` added to the user type; SYSTEM user `…0001` and PayLink income wallet `…0002`; `ux_ledger_reference` narrowed from global to `UNIQUE (wallet_id, reference) WHERE entry_type = 'TOP_UP'`; the composite FK `(user_id, user_type) → users (id, user_type)` |
+| `V2_2` | catalog | `billers`, `biller_services`, `biller_fields`; the seeded service codes that `fee_rules` quotes by code |
+| `V2_3` | payment, integration | `payments`, `payment_status_history`; `payments.retry_of` self-FK; FKs `customer_id`/`agent_id` → `users`, `wallet_id` → `wallets`, `biller_id`/`service_id` → `billers`/`biller_services`; `ux_payments_one_inflight_bill`; the promised `ledger_entries.payment_id` FK; `processed_callbacks` if the callback review keeps it |
+| `V2_4` | fees | `fee_rules`, `fee_promotions` and the brief's five seeded services |
+| `V2_5` | fees, accounts | `fee_rule_changes`, `limit_rules`, `limit_rule_changes` and the seeded daily limits (Basic 5,000 / Verified 30,000) |
+| `V2_6` | platform | `audit_log` with its append-only trigger |
+| `V3_1` | payment, reconciliation | `refunds` and the promised `refund_id` FK; `reconciliation_runs`, `settlement_records`, `reconciliation_diffs` |
 
 A file that creates tables from more than one module is the exception the FK directions force
 (`payments` cannot reference `billers` before it exists), and the header comment lists every
-owner rather than pretending one module wrote it. Numbers are confirmed at merge, not reserved
-in advance.
+owner rather than pretending one module wrote it. **Versions are reserved in the table above.**
+A PR that needs a new migration appends a row in the same PR and takes the next free version;
+an applied file is never edited. This replaces the Sprint 0 rule "numbers are confirmed at
+merge": with three people writing in parallel, merge-day renumbering is the conflict we are
+trying to prevent. Reserving numbers does not change Flyway's rule: it applies the chain in order and refuses a
+version lower than the highest already applied. `V2_4`-`V2_6` (fees and platform) therefore merge
+after `V2_2`/`V2_3` (catalog and payment) when that branch lands first. If the Sprint 1 branch
+lands first, M2 renumbers its still-unmerged `V2_2`/`V2_3` to the next free versions instead,
+because a shared database that has seen `2.6` will reject `2.2`.
 
 `ux_ledger_reference` is the one `V1` decision this plan reverses: it is globally unique today,
 so two customers cannot both top up with `"topup-1"`. The replacement is
@@ -106,8 +138,11 @@ requirement actually means.
 ### Enforcement
 
 1. **ArchUnit** — no class outside a module may depend on that module's `entity`,
-   `repository` or `exception` packages. `ModuleBoundaryTest` (ADR-0001).
-2. **Flyway** — one owning module per table, and the creating file names it.
+   `repository`, `exception`, `enums`, `strategy` or `controller` packages.
+   `ModuleBoundaryTest` (ADR-0001; the Sprint 1 PR adds `accounts`, the extra private packages
+   and `platform`).
+2. **Flyway** — one owning module per table, the creating file names it, and the version is
+   reserved in the table above before the file is written.
 3. **Review** — a pull request that writes another module's table is rejected, and the
    ownership map is updated in the same PR that adds a table.
 
@@ -127,8 +162,9 @@ requirement actually means.
 - Every table has one answer to "who writes this?", which is what NFR-05 and the individual
   discussion both probe.
 - A module can be extracted later (ADR-0004) because its data is already conceptually its own.
-- Migration history shows ownership: `V1` is the wallet module's, `V2` names its three owners
-  in the first line of the file.
+- Migration history shows ownership: `V1` is the wallet module's, and each `V2_x` file names
+  its owner in the first line. The `V2` series is versioned per owner instead of one file, so
+  the catalog, payment, wallet, fees and platform work can land independently.
 
 **Negative**
 
@@ -138,9 +174,10 @@ requirement actually means.
   extraction would replace those FKs with identifiers and events.
 - The ownership map is a document that can go stale; it is part of the definition of done for
   any PR that adds a table.
-- A migration touching two modules couples their release order: `V2` cannot be split because
-  `payments.biller_id` must reference a table created in the same file. The cost is that one
-  reviewer must understand two modules' schema, not one.
+- A migration touching two modules still couples their release order: `V2_2` (catalog) must
+  merge before `V2_3` (payments) because `payments.biller_id` references `billers`, and
+  `V2_1` must exist before any later file references `users`/`wallets`. The cost is a fixed
+  merge order, paid once, instead of a merge-day renumbering conflict.
 
 **Neutral**
 
@@ -149,8 +186,11 @@ requirement actually means.
 
 ## Open points
 
-- `payments`' column list is agreed (meeting 2026-12-09) and is written into `V2`; the refund
-  columns are not, and belong to `V3` alongside the reversal semantics.
+- `payments`' column list is agreed (meeting 2026-12-09) and is written into `V2_3`; the refund
+  columns are not, and belong to `V3_1` alongside the reversal semantics.
 - Whether `processed_callbacks` is needed at all depends on how the biller retries callbacks;
   if the answer is "the unique index on `payments` already de-duplicates", the table is dropped
   from the map rather than created unused.
+- `audit_log` is written through a platform `AuditService`, never by a feature module's
+  repository. The platform module must not depend on any feature module; its API takes ids,
+  action names and JSON details, not `User`/`Payment` entities.
