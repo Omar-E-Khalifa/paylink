@@ -2,7 +2,10 @@ package com.uni.paylink.integration.dto;
 
 import com.uni.paylink.Money;
 
-/** amountDue is always in EGP (pounds) whatever the biller uses internally. */
+/**
+ * amountDue is in EGP (pounds), whatever the biller uses internally. It is null
+ * for a biller without a bill: a TopUpNet top-up only checks the number, the customer picks the amount.
+ */
 public record InquiryResult(boolean found, Money amountDue, String billerReference,
                             FailureReason reason, String rawCode) {
 

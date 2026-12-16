@@ -117,6 +117,9 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/auth/**").permitAll()
+                        // TopUpNet posts results here without a user token (US-17). The payment
+                        // service confirms every callback with a status query before acting on it.
+                        .requestMatchers(HttpMethod.POST, "/api/integration/callbacks/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/admin/accounts/*/verify")
                                 .hasAnyRole(UserRole.ADMIN.name(), UserRole.SUPPORT.name())
                         .requestMatchers("/api/admin/**").hasRole(UserRole.ADMIN.name())
