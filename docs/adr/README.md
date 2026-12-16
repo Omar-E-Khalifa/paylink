@@ -4,16 +4,20 @@ One file per significant decision. Each record states the context, the decision,
 
 | ADR | Title | Status | Revised |
 |---|---|---|---|
-| [0001](0001-architecture-style.md) | Architecture style: modular monolith | Proposed | 2026-12-10 |
-| [0002](0002-module-communication.md) | Module communication: sync commands, async side effects | Proposed | 2026-12-10 |
-| [0003](0003-data-ownership.md) | Data ownership: one database, one owner per table | Proposed | 2026-12-10 |
+| [0001](0001-architecture-style.md) | Architecture style: modular monolith | Accepted | 2026-12-16 |
+| [0002](0002-module-communication.md) | Module communication: sync commands, async side effects | Accepted | 2026-12-16 |
+| [0003](0003-data-ownership.md) | Data ownership: one database, one owner per table | Accepted | 2026-12-16 |
 | 0004 | Event bus evolution for Notifications and Reconciliation | Planned — Sprint 3 | — |
 
-Statuses are `Proposed`, `Accepted`, `Rejected`, or `Superseded by ADR-NNNN`. The three above become `Accepted` at the Sprint 0 review.
+Statuses are `Proposed`, `Accepted`, `Rejected`, or `Superseded by ADR-NNNN`. ADR-0001 to ADR-0003 were accepted at the Phase 2 Step 0 sync on 2026-12-16.
 
 The revision of 2026-12-09 replaced the `api`/`internal`/`domain` package split with the team's `<module>/{dto,entity,service}` layout and folded in the schema decisions taken at that meeting. The `api`/`internal` option is still recorded in ADR-0001's option table, with the reason it was not taken.
 
 The revision of 2026-12-10 added `repository` and `exception` as module-internal packages, recorded the persistence port in `repository` rather than `service`, and corrected two statements in ADR-0003 that the Sprint 0 review found ambiguous: the SYSTEM user and wallet ids are now stated separately, and the in-flight index names its statuses instead of saying "non-terminal".
+
+The revision of 2026-12-13 records what Sprint 1 actually built before the records are accepted: identity (`accounts`, owning `users`) is separate from money (`wallet`, owning `wallets`/`ledger_entries`); `controller`, `enums` and `strategy` join the module-private packages; `platform` is the home of `audit_log`; `biller_fields` is restored to the catalog because FR-7/US-07 require it; and the Flyway versions are reserved as `V2_1` … `V2_6` and `V3_1` instead of being confirmed at merge. The updated `ModuleBoundaryTest` lands with the Sprint 1 PR, not this documentation-only PR.
+
+On 2026-12-16 the team accepted ADR-0001 to ADR-0003: the shared kernel at `com.uni.paylink` gains `FraudCheckService` (`Command`/`Decision` records), `EventPublisher`, `PaymentEvent`, `PaymentCompletedEvent` and `PaymentFailedEvent`, all free of module imports; and with `V2_1` and `V2_4`-`V2_6` already merged on `main`, the remaining migrations are fixed as `V2_7` (catalog + payment), `V2_8` (fraud), `V2_9` (notifications) and `V2_10` (reconciliation), with `V2_2`/`V2_3` retired and `reconciliation_diffs` as the reconciliation discrepancy table.
 
 ## Format
 

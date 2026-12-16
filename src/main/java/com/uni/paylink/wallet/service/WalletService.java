@@ -1,6 +1,7 @@
 package com.uni.paylink.wallet.service;
 
 import com.uni.paylink.Money;
+import com.uni.paylink.UserType;
 import com.uni.paylink.wallet.dto.CaptureSettlement;
 import com.uni.paylink.wallet.dto.LedgerEntryView;
 import com.uni.paylink.wallet.dto.WalletBalance;
@@ -23,7 +24,7 @@ import java.util.UUID;
 public interface WalletService {
 
     /**
-     * Fixed id of the SYSTEM user (seeded in V2, also owner of the PayLink income wallet).
+     * Fixed id of the SYSTEM user (seeded in V2.1, also owner of the PayLink income wallet).
      * Use it as actorId when nobody is logged in: biller callbacks, re-query jobs, RabbitMQ consumers.
      */
     UUID SYSTEM_ACTOR_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -32,9 +33,14 @@ public interface WalletService {
      * Creates the single EGP wallet of a user, with balance 0.00. Called at registration (US-01).
      * If the user already has a wallet, returns its id.
      *
+     * <p>The caller passes the user type instead of the wallet reading {@code users}: the wallet
+     * must not depend on the accounts module (that would be a module cycle), and the composite
+     * foreign key {@code (user_id, user_type) -> users (id, user_type)} makes a wrong value
+     * impossible to store.
+     *
      * @return the wallet id
      */
-    UUID createWallet(UUID userId);
+    UUID createWallet(UUID userId, UserType userType);
 
     /** The wallet id of a user. Controllers use it with the logged-in user, never with a client-sent id. */
     UUID getWalletId(UUID userId);
@@ -52,6 +58,20 @@ public interface WalletService {
      *         is on (wallet_id, reference) and only covers TOP_UP entries
      */
     void topUp(UUID walletId, Money amount, String reference, String reason, UUID actorId);
+
+    /**
+     * Agent cash top-up (US-04): the agent collected cash and it goes into the customer's wallet.
+     *
+     * <p>The customer is identified by user id, not by wallet id: the agent never chooses whose
+     * ledger to touch, and only a CUSTOMER wallet can be credited this way. The ledger records the
+     * agent as the actor, which is the audit trail for the cash.
+     *
+     * @param customerUserId the customer whose wallet is credited
+     * @param reference idempotency key of this top-up, unique per wallet
+     * @throws WalletNotFoundException if the user has no wallet or is not a customer
+     */
+    void topUpAsAgent(UUID customerUserId, Money amount, String reference, String reason,
+            UUID agentId);
 
     /**
      * Reserves the payment total (bill amount + fee) before the biller is called.
@@ -97,7 +117,7 @@ public interface WalletService {
 
     /**
      * Ledger entries of the wallet, newest first (US-03).
-     * No ownership check here: the customer endpoint is /wallets/me/transactions and gets the
+     * No ownership check here: the customer endpoint is /api/wallets/me/transactions and gets the
      * wallet from {@link #getWalletId(UUID)} with the logged-in user, so there is no client-sent
      * wallet id to check. Support uses a separate endpoint protected by its role.
      */
