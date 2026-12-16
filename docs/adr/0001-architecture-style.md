@@ -1,6 +1,6 @@
 # ADR-0001 — Architecture style: modular monolith
 
-- **Status:** Proposed — pending team sign-off at the Sprint 0 review
+- **Status:** Accepted — team sign-off on 2026-12-16 (effective for Phase 2)
 - **Date:** 2026-12-08
 - **Revised:** 2026-12-09 — package shape settled as `<module>/{dto,entity,service}`; the
   `api`/`internal`/`domain` split this record originally proposed was rejected by the team
@@ -11,6 +11,10 @@
   `accounts` (users) and `wallet` (wallets, ledger); `controller`, `enums` and `strategy` are
   recorded as module-private packages because Sprint 1 put the REST adapter and the fee
   strategies there. The updated `ModuleBoundaryTest` lands with the Sprint 1 PR.
+- **Revised:** 2026-12-16 — shared kernel at `com.uni.paylink` now also holds
+  `FraudCheckService` (with nested `Command`/`Decision` records), `EventPublisher`,
+  `PaymentEvent`, `PaymentCompletedEvent` and `PaymentFailedEvent`; these contracts import
+  no module class so `ModuleBoundaryTest` stays cycle-free
 - **Author:** Omar E. Khalifa
 - **Deciders:** the whole team (sign-off), architecture lead owns the record
 - **Related:** ADR-0002 (module communication), ADR-0003 (data ownership), NFR-04, HC-08,
@@ -95,6 +99,8 @@ from:
 | `FixedFeeStrategy`, `PercentageFeeStrategy`, `TieredFeeStrategy` | `fees/strategy` | pricing implementations; the module exposes `FeeService`, not the classes |
 | `Money` | `com.uni.paylink` | shared kernel: a value type used by wallet and payment alike, so it belongs to no module |
 | `UserType` | `com.uni.paylink` | shared kernel: accounts stores it, wallet copies it, security turns it into an authority; putting it in either module would create a cycle |
+| `FraudCheckService` (`Command`, `Decision`) | `com.uni.paylink` | shared kernel port: payment calls it synchronously before holding funds, fraud implements it, and nested records use only JDK types plus `Money` so neither module imports the other's DTOs |
+| `EventPublisher`, `PaymentEvent`, `PaymentCompletedEvent`, `PaymentFailedEvent` | `com.uni.paylink` | shared kernel event contract: payment publishes and notifications subscribes without either module importing the other (ADR-0002) |
 | REST controller of a module | `<module>/controller` | a thin web adapter over that module's own services; no other module imports it |
 
 **Naming rule for persistence.** `entity` holds both the pure model and its mapping, so the
@@ -140,7 +146,10 @@ Two further rules follow from these and are enforced by review:
    `repository`, `exception`, `enums`, `strategy` or `controller`.
 4. A module's own root package stays empty; a class belongs in `dto` or `service` if another
    module may see it, and in `entity`, `repository`, `exception`, `enums`, `strategy` or
-   `controller` if it may not.
+   `controller` if it may not. The only classes allowed at the repository root
+   `com.uni.paylink` are the shared kernel (`Money`, `UserType`, `FraudCheckService`,
+   `EventPublisher`, `PaymentEvent` and its permitted subtypes), and none of them may import
+   a module package.
 
 Rules 1 and 2 are the only ones expressible as a cheap ArchUnit check; rule 3 is the same
 statement as rule 1 applied to the module-private packages; rule 4 is what keeps rule 3

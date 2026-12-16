@@ -1,9 +1,12 @@
 # ADR-0002 — Module communication: synchronous commands, asynchronous side effects
 
-- **Status:** Proposed — pending team sign-off at the Sprint 0 review
+- **Status:** Accepted — team sign-off on 2026-12-16 (effective for Phase 2)
 - **Date:** 2026-12-08
 - **Revised:** 2026-12-09 — "another module's `api`" becomes its `service` and `dto`, and the
   direction rules now include the ban on importing another module's `entity` (ADR-0001)
+- **Revised:** 2026-12-16 — `EventPublisher`, `PaymentEvent`, `PaymentCompletedEvent` and
+  `PaymentFailedEvent` are created at `com.uni.paylink`; `FraudCheckService` joins the same
+  shared kernel as the synchronous payment→fraud port
 - **Author:** Omar E. Khalifa
 - **Deciders:** the whole team (sign-off), architecture lead owns the record
 - **Related:** ADR-0001 (architecture style), ADR-0003 (data ownership), ADR-0004 (event bus
@@ -124,6 +127,7 @@ Each arrow is the only direction an import may take, which is what keeps the gra
 ## Open points
 
 - Which broker implements the port is ADR-0004 and is still open (O1: RabbitMQ vs Kafka).
-- Whether the event types live at `com.uni.paylink` individually or in a single
-  `com.uni.paylink.event` package is a naming detail, decided when the first event is written.
-  The rule above — shared events are not owned by a consuming module — is what matters.
+- Decided on 2026-12-16 when the first events were written: the shared event types live
+  individually in `com.uni.paylink` (not in a `com.uni.paylink.event` sub-package), next to
+  `EventPublisher` and `FraudCheckService`. The rule above — shared events are not owned by
+  a consuming module — is what matters.

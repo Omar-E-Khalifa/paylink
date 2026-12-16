@@ -24,6 +24,11 @@ revised on 2026-12-13. `platform` is the tenth module and owns the cross-cutting
 module-private; `dto` and `service` are the published surface. `ModuleBoundaryTest` includes
 `accounts`, `platform` and the extra private packages.
 
+The shared kernel at `com.uni.paylink` holds `Money`, `UserType`, `FraudCheckService`
+(`Command`/`Decision`), `EventPublisher`, `PaymentEvent`, `PaymentCompletedEvent` and
+`PaymentFailedEvent`. These contracts import no module package, so the ArchUnit cycle check
+stays green while `payment`, `fraud` and `notification` can be built in parallel.
+
 ## Accounts
 
 - Registration (US-01) creates the `users` row and the wallet in **one transaction**. The wallet
@@ -94,15 +99,17 @@ Numbering follows the V2 series agreed after the V1 forward promises:
 | File | Owner | Content |
 |---|---|---|
 | `V2_1__accounts_wallet.sql` | Member 1 | password hash, AUDITOR, SYSTEM wallet, per-wallet top-up reference |
-| `V2_2__catalog.sql` | Member 2 | billers, biller_services, biller_fields |
-| `V2_3__payments.sql` | Member 2 | payments, payment_status_history, ledger payment FK, retry_of |
 | `V2_4__fees.sql` | Member 1 | fee_rules, fee_promotions and their seed rows |
 | `V2_5__fee_and_limit_changes.sql` | Member 1 | fee/limit audit tables and the seeded daily limits |
 | `V2_6__audit_log.sql` | Member 3 | append-only `audit_log` and its trigger (US-26) |
+| `V2_7` | Member 2 | `billers`, `biller_services`, `biller_fields`, `payments`, `payment_status_history`, ledger payment FK, `retry_of` |
+| `V2_8` | Member 1 | Fraud: `account_blocks` and fraud-check state |
+| `V2_9` | Member 3 | Notifications: `notifications` with delivery status and retries |
+| `V2_10` | Member 1 | Reconciliation: `reconciliation_runs`, `settlement_records`, `reconciliation_diffs` |
 
-V1 stays untouched; every correction is an ALTER in V2.1. If the catalog/payment branch lands
-first, `V2_4`-`V2_6` merge after `V2_2`/`V2_3`; if this branch lands first, M2 renumbers its
-still-unmerged `V2_2`/`V2_3` to the next free versions. Either way Flyway reads the chain in order.
+V1 stays untouched; every correction is an ALTER in V2.1. These files (`V2_1`, `V2_4`-`V2_6`)
+are already merged on `main`; Flyway applies `V2_7`-`V2_10` next in order, so `V2_2`/`V2_3`
+are retired and never reused.
 
 ## Tests
 
@@ -140,7 +147,7 @@ are exercised locally as in CI. `DatabaseTest` is the shared base.
 1. JWT issuing (security owner): the filter and validation are merged, but `POST /api/auth/login`
    must still return a signed token. `CurrentUser` now reads the `AuthenticatedUser` principal from
    that filter, and the ADMIN/AGENT/SUPPORT matchers rely on the role claim.
-2. `V2_3` must add `ledger_entries.payment_id` as a foreign key. Wallet tests then need a payment
+2. `V2_7` must add `ledger_entries.payment_id` as a foreign key. Wallet tests then need a payment
    fixture, because a hold may not reference a missing payment.
 3. Payment Processing should call `LimitService.dailyLimit(level)` (Basic 5,000 / Verified 30,000)
    when it enforces the daily limit, and `FeeService.quote` when it quotes a bill.

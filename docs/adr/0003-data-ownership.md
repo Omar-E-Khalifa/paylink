@@ -1,6 +1,6 @@
 # ADR-0003 — Data ownership: one database, one owner per table
 
-- **Status:** Proposed — pending team sign-off at the Sprint 0 review
+- **Status:** Accepted — team sign-off on 2026-12-16 (effective for Phase 2)
 - **Date:** 2026-12-08
 - **Revised:** 2026-12-09 — enforcement now names `entity` (ADR-0001's package shape), the map
   records which tables exist, and the migration sequence is stated with the decisions frozen
@@ -12,6 +12,10 @@
   `wallet` owns `wallets` and `ledger_entries`); `biller_fields` is restored to the catalog
   map because FR-7/US-07 require it; the Flyway numbers are reserved as `V2_1` … `V2_6` and
   `V3_1` instead of being confirmed at merge
+- **Revised:** 2026-12-16 — `V2_1` and `V2_4`-`V2_6` are merged on `main`, so the remaining
+  migrations take `V2_7` (catalog + payment), `V2_8` (fraud), `V2_9` (notifications) and
+  `V2_10` (reconciliation); `V2_2`/`V2_3` are retired; `reconciliation_diffs` is the
+  canonical reconciliation discrepancy table
 - **Author:** Omar E. Khalifa
 - **Deciders:** the whole team (sign-off), architecture lead owns the record
 - **Related:** ADR-0001 (architecture style), ADR-0002 (module communication), NFR-01, NFR-05
@@ -47,13 +51,13 @@ One database, one schema, and **exactly one owning module per table**.
 |---|---|---|
 | Accounts | `users` | `V1`, `V2_1` |
 | Wallet | `wallets`, `ledger_entries` | `V1`, `V2_1` |
-| Payment Processing | `payments`, `payment_status_history`, `refunds` | `V2_3`, `V3_1` |
-| Biller Catalog | `billers`, `biller_services`, `biller_fields` | `V2_2` |
-| Biller Integration | `processed_callbacks` | `V2_3` if needed |
+| Payment Processing | `payments`, `payment_status_history`, `refunds` | `V2_7`, `V3_1` |
+| Biller Catalog | `billers`, `biller_services`, `biller_fields` | `V2_7` |
+| Biller Integration | `processed_callbacks` | `V2_7` if needed |
 | Fees & Commissions | `fee_rules`, `fee_promotions`, `fee_rule_changes`, `limit_rules`, `limit_rule_changes` | `V2_4`, `V2_5` |
-| Notifications | `notifications` | — |
-| Fraud Checks | `account_blocks` | — |
-| Reconciliation | `reconciliation_runs`, `settlement_records`, `reconciliation_diffs` | `V3_1` |
+| Notifications | `notifications` | `V2_9` |
+| Fraud Checks | `account_blocks` | `V2_8` |
+| Reconciliation | `reconciliation_runs`, `settlement_records`, `reconciliation_diffs` | `V2_10` |
 | Platform (cross-cutting) | `system_settings`, `audit_log`, `event_outbox` | `V2_6` for `audit_log` |
 
 The brief's "Accounts & Wallet" is two owners because identity and money are two different
@@ -111,12 +115,14 @@ two forward promises that constrain us — `ledger_entries.payment_id` "FK added
 |---|---|---|
 | `V1` | wallet | `users`, `wallets`, `ledger_entries`, the append-only trigger, the two per-payment unique indexes |
 | `V2_1` | accounts, wallet | `users.password_hash`; `AUDITOR` added to the user type; SYSTEM user `…0001` and PayLink income wallet `…0002`; `ux_ledger_reference` narrowed from global to `UNIQUE (wallet_id, reference) WHERE entry_type = 'TOP_UP'`; the composite FK `(user_id, user_type) → users (id, user_type)` |
-| `V2_2` | catalog | `billers`, `biller_services`, `biller_fields`; the seeded service codes that `fee_rules` quotes by code |
-| `V2_3` | payment, integration | `payments`, `payment_status_history`; `payments.retry_of` self-FK; FKs `customer_id`/`agent_id` → `users`, `wallet_id` → `wallets`, `biller_id`/`service_id` → `billers`/`biller_services`; `ux_payments_one_inflight_bill`; the promised `ledger_entries.payment_id` FK; `processed_callbacks` if the callback review keeps it |
+| `V2_7` | catalog, payment, integration | `billers`, `biller_services`, `biller_fields`; `payments`, `payment_status_history`; `payments.retry_of` self-FK; FKs `customer_id`/`agent_id` → `users`, `wallet_id` → `wallets`, `biller_id`/`service_id` → `billers`/`biller_services`; `ux_payments_one_inflight_bill`; the promised `ledger_entries.payment_id` FK; `processed_callbacks` if the callback review keeps it |
 | `V2_4` | fees | `fee_rules`, `fee_promotions` and the brief's five seeded services |
 | `V2_5` | fees, accounts | `fee_rule_changes`, `limit_rules`, `limit_rule_changes` and the seeded daily limits (Basic 5,000 / Verified 30,000) |
 | `V2_6` | platform | `audit_log` with its append-only trigger |
-| `V3_1` | payment, reconciliation | `refunds` and the promised `refund_id` FK; `reconciliation_runs`, `settlement_records`, `reconciliation_diffs` |
+| `V2_8` | fraud | `account_blocks` and the fraud-check state the daily/velocity rules need |
+| `V2_9` | notifications | `notifications` with delivery status, attempts and the next retry instant |
+| `V2_10` | reconciliation | `reconciliation_runs`, `settlement_records`, `reconciliation_diffs` |
+| `V3_1` | payment | `refunds` and the promised `refund_id` FK |
 
 A file that creates tables from more than one module is the exception the FK directions force
 (`payments` cannot reference `billers` before it exists), and the header comment lists every
@@ -124,11 +130,12 @@ owner rather than pretending one module wrote it. **Versions are reserved in the
 A PR that needs a new migration appends a row in the same PR and takes the next free version;
 an applied file is never edited. This replaces the Sprint 0 rule "numbers are confirmed at
 merge": with three people writing in parallel, merge-day renumbering is the conflict we are
-trying to prevent. Reserving numbers does not change Flyway's rule: it applies the chain in order and refuses a
-version lower than the highest already applied. `V2_4`-`V2_6` (fees and platform) therefore merge
-after `V2_2`/`V2_3` (catalog and payment) when that branch lands first. If the Sprint 1 branch
-lands first, M2 renumbers its still-unmerged `V2_2`/`V2_3` to the next free versions instead,
-because a shared database that has seen `2.6` will reject `2.2`.
+trying to prevent. Reserving numbers does not change Flyway's rule: it applies the chain in
+order and refuses a version lower than the highest already applied. Step 0 merged
+`feature/sprint1-accounts-wallet` (which already carries `V2_1`, `V2_4`, `V2_5` and `V2_6`)
+before the remaining branches, so `V2_2`/`V2_3` stay retired and never appear, and the next
+files are `V2_7`-`V2_10`. Each remaining file has one owning module (except `V2_7`, where the
+payments FK to `billers`/`biller_services` forces catalog and payment into the same file).
 
 `ux_ledger_reference` is the one `V1` decision this plan reverses: it is globally unique today,
 so two customers cannot both top up with `"topup-1"`. The replacement is
@@ -174,8 +181,8 @@ requirement actually means.
   extraction would replace those FKs with identifiers and events.
 - The ownership map is a document that can go stale; it is part of the definition of done for
   any PR that adds a table.
-- A migration touching two modules still couples their release order: `V2_2` (catalog) must
-  merge before `V2_3` (payments) because `payments.biller_id` references `billers`, and
+- A migration touching two modules still couples their release order: `V2_7` creates the
+  catalog tables before `payments` because `payments.biller_id` references `billers`, and
   `V2_1` must exist before any later file references `users`/`wallets`. The cost is a fixed
   merge order, paid once, instead of a merge-day renumbering conflict.
 
@@ -186,7 +193,7 @@ requirement actually means.
 
 ## Open points
 
-- `payments`' column list is agreed (meeting 2026-12-09) and is written into `V2_3`; the refund
+- `payments`' column list is agreed (meeting 2026-12-09) and is written into `V2_7`; the refund
   columns are not, and belong to `V3_1` alongside the reversal semantics.
 - Whether `processed_callbacks` is needed at all depends on how the biller retries callbacks;
   if the answer is "the unique index on `payments` already de-duplicates", the table is dropped
