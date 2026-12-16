@@ -20,12 +20,17 @@ import com.uni.paylink.wallet.dto.WalletBalance;
 import com.uni.paylink.wallet.service.InsufficientFundsException;
 import com.uni.paylink.wallet.service.WalletService;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -135,6 +140,15 @@ final class PaymentTestDoubles {
         }
 
         @Override
+        public List<Payment> findByStatusAndSentAtBefore(PaymentStatus status, Instant before) {
+            return rows.values().stream()
+                    .filter(p -> p.getStatus() == status && p.getSentAt() != null
+                            && p.getSentAt().isBefore(before))
+                    .map(p -> copy(p, p.getVersion()))
+                    .toList();
+        }
+
+        @Override
         public Money sumDailyLimitTotalsSince(UUID customerId, Instant since) {
             return rows.values().stream()
                     .filter(p -> p.getCustomerId().equals(customerId) && !p.getCreatedAt().isBefore(since)
@@ -162,6 +176,8 @@ final class PaymentTestDoubles {
         final Map<UUID, CaptureSettlement> captures = new HashMap<>();
         final List<UUID> releases = new ArrayList<>();
         final List<UUID> holds = new ArrayList<>();
+        /** Payments whose capture fails, to prove one broken payment does not stop the others. */
+        final Set<UUID> failingCaptures = new HashSet<>();
         /** Order of wallet calls and biller calls, to prove the hold comes first (US-10). */
         final List<String> journal;
 
@@ -216,6 +232,9 @@ final class PaymentTestDoubles {
 
         @Override
         public void capture(UUID paymentId, CaptureSettlement settlement, UUID actorId) {
+            if (failingCaptures.contains(paymentId)) {
+                throw new IllegalStateException("capture failed for " + paymentId);
+            }
             if (captures.containsKey(paymentId)) {
                 return;
             }
@@ -270,6 +289,7 @@ final class PaymentTestDoubles {
         InquiryResult inquiry;
         final Deque<BillerResult> payResults = new ArrayDeque<>();
         BillerResult statusResult = BillerResult.pending(null);
+        RuntimeException statusFailure;
         RuntimeException payFailure;
         final AtomicInteger payCalls = new AtomicInteger();
         final AtomicInteger statusCalls = new AtomicInteger();
@@ -304,7 +324,35 @@ final class PaymentTestDoubles {
         @Override
         public BillerResult queryStatus(String paymentReference) {
             statusCalls.incrementAndGet();
+            if (statusFailure != null) {
+                throw statusFailure;
+            }
             return statusResult;
+        }
+    }
+
+    /** A clock the test moves forward, so minutes pass without waiting. */
+    static final class MutableClock extends Clock {
+
+        private Instant now = Instant.now();
+
+        void advance(Duration step) {
+            now = now.plus(step);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return Clock.fixed(now, zone);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
         }
     }
 

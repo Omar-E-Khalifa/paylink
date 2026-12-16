@@ -161,4 +161,23 @@ class PaymentPersistenceTest extends DatabaseTest {
         assertEquals(0, jdbc.queryForObject(
                 "SELECT count(*) FROM ledger_entries WHERE payment_id = ?", Integer.class, rejected.id()));
     }
+
+    @Test
+    void theRequeryStoresEachAttemptAndCompletesOnAConfirmation() {
+        electroCo.payResults.add(BillerResult.timeout());
+        PaymentView unknown = pay("key-" + UUID.randomUUID(), ELECTRICITY, "meterNumber", digits(12), "50.00");
+
+        electroCo.statusResult = BillerResult.pending(null);
+        new RequeryUnknownPayment(payments, unknown.reference()).execute();
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT retry_count FROM payments WHERE id = ?", Integer.class, unknown.id()));
+
+        electroCo.statusResult = BillerResult.success("EC-DB-LATE");
+        new RequeryUnknownPayment(payments, unknown.reference()).execute();
+
+        assertEquals("COMPLETED", payments.findForCustomer(customer, unknown.reference()).status());
+        assertEquals(new WalletBalance(egp("947.50"), egp("0.00")), wallets.getBalance(walletId));
+        assertEquals("RETRY", jdbc.queryForObject("SELECT source FROM payment_status_history"
+                + " WHERE payment_id = ? AND to_status = 'COMPLETED'", String.class, unknown.id()));
+    }
 }

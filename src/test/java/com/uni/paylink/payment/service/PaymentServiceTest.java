@@ -42,7 +42,6 @@ import com.uni.paylink.wallet.dto.CaptureSettlement;
 import com.uni.paylink.wallet.dto.WalletBalance;
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -119,8 +118,7 @@ class PaymentServiceTest {
                 new BillerAdapterRegistry(List.of(electroCo, aquaCo, topUpNet)), wallet, fees,
                 new CommissionService(new BigDecimal("0.40")), fraud, publisher,
                 payments.transactions(),
-                new PaymentProperties("Africa/Cairo",
-                        List.of(Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(15))),
+                PaymentFixture.properties(),
                 Clock.systemUTC());
     }
 
