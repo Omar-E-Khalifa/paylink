@@ -21,6 +21,8 @@ public interface PaymentRowRepository extends JpaRepository<PaymentJpaEntity, UU
 
     List<PaymentJpaEntity> findByStatusAndNextRetryAtBefore(PaymentStatus status, Instant now);
 
+    List<PaymentJpaEntity> findByStatusAndSentAtBefore(PaymentStatus status, Instant before);
+
     @Query("select sum(p.totalAmount) from PaymentJpaEntity p"
             + " where p.customerId = :customerId and p.createdAt >= :since and p.status in :statuses")
     BigDecimal sumTotalsSince(@Param("customerId") UUID customerId, @Param("since") Instant since,

@@ -52,6 +52,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -344,14 +345,20 @@ public class PaymentService {
     /** Applies an outcome in its own transaction, retrying when another writer got there first. */
     private Payment settle(String reference, BillerOutcome outcome, TransitionSource source,
             BillerServiceView service) {
+        return withRetries(reference, outcome.kind().name(),
+                () -> transactions.execute(status -> applyOutcome(reference, outcome, source, service)));
+    }
+
+    /** Optimistic locking: another writer moved the payment first, so read it again and retry. */
+    private Payment withRetries(String reference, String what, Supplier<Payment> work) {
         for (int attempt = 1;; attempt++) {
             try {
-                return transactions.execute(status -> applyOutcome(reference, outcome, source, service));
+                return work.get();
             } catch (OptimisticLockingFailureException concurrent) {
                 if (attempt == MAX_ATTEMPTS) {
                     throw concurrent;
                 }
-                LOG.info("Payment {} changed while applying {}; reading it again", reference, outcome.kind());
+                LOG.info("Payment {} changed while applying {}; reading it again", reference, what);
             }
         }
     }
@@ -378,7 +385,7 @@ public class PaymentService {
                 wallets.release(payment.getId(), WalletService.SYSTEM_ACTOR_ID);
                 payment.markRefunded("Hold released to the wallet");
             }
-            case KEEP_HOLD -> payment.scheduleRetry(Instant.now(clock).plus(properties.firstRequeryDelay()));
+            case KEEP_HOLD -> payment.scheduleRetry(nextRequeryAt(payment, Instant.now(clock)));
             default -> throw new IllegalStateException("Unhandled effect " + effect);
         }
         Payment saved = payments.save(payment);
@@ -416,6 +423,97 @@ public class PaymentService {
             case PENDING -> BillerOutcome.accepted(result.billerReference());
             case TIMEOUT -> BillerOutcome.noAnswer();
         };
+    }
+
+    // ---- Unknown re-query (FR-13, US-16, A-11), run by UnknownPaymentRequeryJob --------------
+
+    /** Unknown payments whose next re-query is due. */
+    List<String> dueForRequery() {
+        return payments.findByStatusAndNextRetryAtBefore(PaymentStatus.UNKNOWN, Instant.now(clock)).stream()
+                .map(Payment::getReference)
+                .toList();
+    }
+
+    /** Payments the biller accepted but did not answer within the callback wait (A-11). */
+    List<String> waitingTooLong() {
+        Instant sentBefore = Instant.now(clock).minus(properties.callbackWait());
+        return payments.findByStatusAndSentAtBefore(PaymentStatus.SENT_TO_BILLER, sentBefore).stream()
+                .map(Payment::getReference)
+                .toList();
+    }
+
+    /**
+     * Asks the biller about an Unknown payment. Only a definite answer moves it (capture, or
+     * release and refund); anything else counts as an attempt and schedules the next one. After
+     * the last attempt the payment stays Unknown with the money held, for reconciliation.
+     */
+    void requery(String reference) {
+        Payment payment = load(reference);
+        if (payment.getStatus() != PaymentStatus.UNKNOWN) {
+            return;
+        }
+        BillerServiceView service = serviceOf(payment);
+        BillerOutcome answer;
+        try {
+            answer = outcomeOf(adapterFor(service).queryStatus(reference));
+        } catch (RuntimeException unexpected) {
+            LOG.warn("Re-query of {} failed: {}", reference, unexpected.toString());
+            answer = BillerOutcome.noAnswer();
+        }
+        if (answer.kind() == BillerOutcome.Kind.CONFIRMED || answer.kind() == BillerOutcome.Kind.REFUSED) {
+            settle(reference, answer, TransitionSource.RETRY, service);
+            return;
+        }
+        withRetries(reference, "a re-query attempt", () -> transactions.execute(status -> countAttempt(reference)));
+    }
+
+    private Payment countAttempt(String reference) {
+        Payment payment = load(reference);
+        if (payment.getStatus() != PaymentStatus.UNKNOWN) {
+            return payment;
+        }
+        payment.registerRetryAttempt();
+        Instant next = nextRequeryAt(payment, Instant.now(clock));
+        payment.scheduleRetry(next);
+        if (next == null) {
+            LOG.info("Payment {} is still Unknown after {} re-queries; it waits for reconciliation"
+                    + " with the money held", reference, payment.getRetryCount());
+        }
+        return payments.save(payment);
+    }
+
+    /** A-11: the callback never came, so the payment is Unknown from now on and gets re-queried. */
+    void stopWaiting(String reference) {
+        Payment payment = load(reference);
+        if (payment.getStatus() == PaymentStatus.SENT_TO_BILLER) {
+            settle(reference, BillerOutcome.noAnswer(), TransitionSource.TIMEOUT, serviceOf(payment));
+        }
+    }
+
+    /**
+     * Re-query times count from the moment the payment became Unknown (1, 5 and 15 minutes with
+     * the default delays), however late the job ran; null when the attempts are used up.
+     */
+    private Instant nextRequeryAt(Payment payment, Instant now) {
+        List<Duration> delays = properties.requeryDelays();
+        int done = payment.getRetryCount();
+        if (done >= delays.size()) {
+            return null;
+        }
+        Instant previous = payment.getNextRetryAt();
+        if (done == 0 || previous == null) {
+            return now.plus(delays.get(done));
+        }
+        return previous.plus(delays.get(done).minus(delays.get(done - 1)));
+    }
+
+    private Payment load(String reference) {
+        return payments.findByReference(reference).orElseThrow(() -> new PaymentNotFoundException(reference));
+    }
+
+    private BillerServiceView serviceOf(Payment payment) {
+        return catalog.findService(payment.getServiceId()).orElseThrow(() -> new IllegalStateException(
+                "Service " + payment.getServiceId() + " of payment " + payment.getReference() + " is not in the catalog"));
     }
 
     // ---- reading (US-15, NFR-08) ----------------------------------------------------------

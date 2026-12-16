@@ -89,6 +89,11 @@ public class JpaPaymentRepository implements PaymentRepository {
     }
 
     @Override
+    public List<Payment> findByStatusAndSentAtBefore(PaymentStatus status, Instant before) {
+        return rows.findByStatusAndSentAtBefore(status, before).stream().map(this::withHistory).toList();
+    }
+
+    @Override
     public Money sumDailyLimitTotalsSince(UUID customerId, Instant since) {
         BigDecimal sum = rows.sumTotalsSince(customerId, since, DAILY_LIMIT_STATUSES);
         return sum == null ? Money.ZERO : new Money(sum);

@@ -23,6 +23,9 @@ public interface PaymentRepository {
     /** For the Unknown re-query sweeper: payments whose retry is due. */
     List<Payment> findByStatusAndNextRetryAtBefore(PaymentStatus status, Instant now);
 
+    /** For the same job: payments sent before {@code before} that are still waiting for an answer (A-11). */
+    List<Payment> findByStatusAndSentAtBefore(PaymentStatus status, Instant before);
+
     /**
      * Daily-limit spend (FR-18): the totals (bill + fee, A-02) of the customer's payments created
      * since {@code since} whose status counts toward the limit (A-01). Zero when there are none.
