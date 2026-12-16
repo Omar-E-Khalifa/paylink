@@ -181,6 +181,28 @@ class HttpApiTest extends DatabaseTest {
         assertEquals(1, wallets.getTransactionHistory(walletId).size());
     }
 
+    @Test
+    void notificationsEndpointsEnforceAuthAndRoles() throws Exception {
+        UserView customer = accounts.register(request("Notify Api Customer"));
+        String customerToken = jwt.generateToken(customer.id(), UserRole.CUSTOMER);
+        String adminToken = jwt.generateToken(UUID.randomUUID(), UserRole.ADMIN);
+
+        mvc.perform(get("/api/notifications/me"))
+                .andExpect(status().isUnauthorized());
+
+        mvc.perform(get("/api/notifications/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/admin/notifications")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(get("/api/admin/notifications")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk());
+    }
+
     private static RegisterRequest request(String name) {
         return new RegisterRequest(name,
                 "http-" + UUID.randomUUID() + "@example.com", "+2010" + phoneSuffix(),
