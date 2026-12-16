@@ -1,5 +1,6 @@
 package com.uni.paylink.payment.controller;
 
+import com.uni.paylink.payment.dto.AgentCodeView;
 import com.uni.paylink.payment.dto.BillInquiryRequest;
 import com.uni.paylink.payment.dto.BillQuote;
 import com.uni.paylink.payment.dto.PayBillRequest;
@@ -47,6 +48,13 @@ public class PaymentController {
     public PaymentView pay(@RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody PayBillRequest request, Authentication authentication) {
         return payments.pay(CurrentUser.id(authentication), idempotencyKey, request);
+    }
+
+    @PostMapping("/agent-codes")
+    @Operation(summary = "A 6-digit code that lets an agent pay this bill and amount from my wallet "
+            + "(US-20); valid for 10 to 20 minutes")
+    public AgentCodeView agentCode(@Valid @RequestBody PayBillRequest request, Authentication authentication) {
+        return payments.issueAgentCode(CurrentUser.id(authentication), request);
     }
 
     @GetMapping("/{reference}")

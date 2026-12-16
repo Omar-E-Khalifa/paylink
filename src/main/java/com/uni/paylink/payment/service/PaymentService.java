@@ -19,6 +19,8 @@ import com.uni.paylink.integration.dto.InquiryResult;
 import com.uni.paylink.integration.service.BillerAdapter;
 import com.uni.paylink.integration.service.BillerAdapterRegistry;
 import com.uni.paylink.integration.service.UnsupportedBillerException;
+import com.uni.paylink.payment.dto.AgentCodeView;
+import com.uni.paylink.payment.dto.AgentPayRequest;
 import com.uni.paylink.payment.dto.BillInquiryRequest;
 import com.uni.paylink.payment.dto.BillQuote;
 import com.uni.paylink.payment.dto.PayBillRequest;
@@ -35,6 +37,7 @@ import com.uni.paylink.payment.exception.BillAlreadyInFlightException;
 import com.uni.paylink.payment.exception.BillNotFoundException;
 import com.uni.paylink.payment.exception.BillerUnavailableException;
 import com.uni.paylink.payment.exception.InvalidBillRequestException;
+import com.uni.paylink.payment.exception.InvalidConfirmationCodeException;
 import com.uni.paylink.payment.exception.PaymentNotFoundException;
 import com.uni.paylink.payment.exception.ServiceNotAvailableException;
 import com.uni.paylink.payment.repository.PaymentRepository;
@@ -103,6 +106,7 @@ public class PaymentService {
     private final TransactionOperations transactions;
     private final PaymentProperties properties;
     private final Clock clock;
+    private final AgentConfirmationCodes agentCodes;
 
     /**
      * Fraud checks and the event publisher come from other modules that may not be deployed yet
@@ -133,6 +137,8 @@ public class PaymentService {
         this.transactions = Objects.requireNonNull(transactions, "transactions");
         this.properties = Objects.requireNonNull(properties, "properties");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.agentCodes = new AgentConfirmationCodes(properties.agentCodeSecret(),
+                properties.agentCodeValidity(), clock);
         if (fraud == null) {
             LOG.warn("No FraudCheckService bean: payments are processed without fraud checks");
         }
@@ -192,8 +198,11 @@ public class PaymentService {
                 .orElseThrow(() -> new ServiceNotAvailableException(request.serviceId()));
         Map<String, String> fields = BillInputRules.knownFields(service, request.fields());
         String account = BillInputRules.accountIdentifier(service, fields);
-        Money amount = new Money(request.amount());
+        return pay(customerId, null, idempotencyKey, service, fields, account, new Money(request.amount()));
+    }
 
+    private PaymentView pay(UUID customerId, UUID agentId, String idempotencyKey, BillerServiceView service,
+            Map<String, String> fields, String account, Money amount) {
         Optional<Payment> earlier = payments.findByCustomerIdAndIdempotencyKey(customerId, idempotencyKey);
         if (earlier.isPresent()) {
             earlier.get().assertSameRequestAs(service.billerId(), service.serviceId(), account, amount);
@@ -206,8 +215,8 @@ public class PaymentService {
         BillerAdapter adapter = adapterFor(service);
         Money fee = fees.quote(service.serviceCode(), amount).fee();
         UUID walletId = wallets.getWalletId(customerId);
-        NewPayment attempt = new NewPayment(newReference(), idempotencyKey, customerId, walletId, service,
-                account, amount, fee);
+        NewPayment attempt = new NewPayment(newReference(), idempotencyKey, customerId, walletId, agentId,
+                service, account, amount, fee);
 
         FraudCheckService.Decision decision = checkFraud(attempt);
         if (!decision.allowed()) {
@@ -232,11 +241,66 @@ public class PaymentService {
         return view(settle(sent.getReference(), outcome, source, service), service);
     }
 
+    // ---- agent payments (FR-17, US-20, A-08) ------------------------------------------------
+
+    /**
+     * The customer confirms one payment an agent will make for them: this bill, this amount.
+     * The code goes to the agent by word of mouth; nothing is stored and no money moves.
+     */
+    public AgentCodeView issueAgentCode(UUID customerId, PayBillRequest request) {
+        Objects.requireNonNull(customerId, "customerId");
+        BillerServiceView service = activeService(request.serviceId());
+        Map<String, String> fields = BillInputRules.knownFields(service, request.fields());
+        String account = BillInputRules.accountIdentifier(service, fields);
+        Money amount = new Money(request.amount());
+        BillInputRules.requireInRange(service, amount);
+        return agentCodes.issue(customerId, service.serviceId(), account, amount);
+    }
+
+    /**
+     * An agent pays from the customer's wallet with the customer's code; the agent earns the
+     * commission when the payment completes. A wrong code is refused before anything is
+     * stored, so an agent cannot create payments, holds or velocity blocks on a stranger's
+     * account. The code is the idempotency key: sending it again returns the first result.
+     */
+    public PaymentView payAsAgent(UUID agentId, AgentPayRequest request) {
+        Objects.requireNonNull(agentId, "agentId");
+        BillerServiceView service = catalog.findService(request.serviceId())
+                .orElseThrow(() -> new ServiceNotAvailableException(request.serviceId()));
+        Map<String, String> fields = BillInputRules.knownFields(service, request.fields());
+        String account = BillInputRules.accountIdentifier(service, fields);
+        Money amount = new Money(request.amount());
+        String idempotencyKey = "agent:" + agentId + ":" + request.confirmationCode();
+
+        Optional<Payment> earlier = payments.findByCustomerIdAndIdempotencyKey(request.customerId(), idempotencyKey);
+        if (earlier.isPresent()) {
+            earlier.get().assertSameRequestAs(service.billerId(), service.serviceId(), account, amount);
+            return view(earlier.get(), service);
+        }
+        agentCodes.requireNotLocked(agentId);
+        if (!agentCodes.confirms(request.confirmationCode(), request.customerId(), service.serviceId(), account,
+                amount)) {
+            agentCodes.recordWrongCode(agentId);
+            LOG.warn("Agent {} sent a wrong confirmation code for customer {}", agentId, request.customerId());
+            throw new InvalidConfirmationCodeException();
+        }
+        return pay(request.customerId(), agentId, idempotencyKey, service, fields, account, amount);
+    }
+
+    /** A payment the agent made; any other reference reads as not found. */
+    public PaymentView findForAgent(UUID agentId, String reference) {
+        Payment payment = payments.findByReference(reference)
+                .filter(found -> agentId.equals(found.getAgentId()))
+                .orElseThrow(() -> new PaymentNotFoundException(reference));
+        return view(payment, catalog.findService(payment.getServiceId()).orElse(null));
+    }
+
     private Payment holdAndSend(NewPayment attempt) {
         // Stored first, so the two unique rules (idempotency key, one in-flight payment per bill)
         // are checked before any money moves; the hold is in the same transaction (ADR-0003).
         Payment payment = payments.save(attempt.initiate());
-        wallets.hold(attempt.walletId(), payment.getId(), payment.getTotalAmount(), attempt.customerId());
+        UUID actor = attempt.agentId() == null ? attempt.customerId() : attempt.agentId();
+        wallets.hold(attempt.walletId(), payment.getId(), payment.getTotalAmount(), actor);
         payment.transitionTo(PaymentStatus.FUNDS_HELD, TransitionSource.WALLET,
                 "Held " + payment.getTotalAmount().amount() + " EGP in the wallet");
         payment.transitionTo(PaymentStatus.SENT_TO_BILLER, TransitionSource.SYSTEM,
@@ -593,10 +657,10 @@ public class PaymentService {
 
     /** Everything decided about a new payment before it is stored. */
     private record NewPayment(String reference, String idempotencyKey, UUID customerId, UUID walletId,
-            BillerServiceView service, String account, Money amount, Money fee) {
+            UUID agentId, BillerServiceView service, String account, Money amount, Money fee) {
 
         Payment initiate() {
-            return Payment.initiate(reference, idempotencyKey, customerId, walletId, null,
+            return Payment.initiate(reference, idempotencyKey, customerId, walletId, agentId,
                     service.billerId(), service.serviceId(), account, amount, fee);
         }
     }

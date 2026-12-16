@@ -13,9 +13,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *                      became Unknown (brief section 7: after 1, 5 and 15 minutes, then reconciliation)
  * @param callbackWait  how long a payment the biller accepted may wait for its callback before it
  *                      is treated as Unknown (A-11)
+ * @param agentCodeSecret   key that signs the customer's confirmation codes for agent payments
+ *                          (A-08); set AGENT_CODE_SECRET outside development
+ * @param agentCodeValidity a confirmation code works in the period it was made in and the next
+ *                          one, so it lives between one and two of these periods
  */
 @ConfigurationProperties("paylink.payments")
-public record PaymentProperties(String businessZone, List<Duration> requeryDelays, Duration callbackWait) {
+public record PaymentProperties(String businessZone, List<Duration> requeryDelays, Duration callbackWait,
+        String agentCodeSecret, Duration agentCodeValidity) {
 
     public PaymentProperties {
         businessZone = businessZone == null || businessZone.isBlank() ? "Africa/Cairo" : businessZone;
@@ -23,6 +28,9 @@ public record PaymentProperties(String businessZone, List<Duration> requeryDelay
                 ? List.of(Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(15))
                 : List.copyOf(requeryDelays);
         callbackWait = callbackWait == null ? Duration.ofMinutes(5) : callbackWait;
+        agentCodeSecret = agentCodeSecret == null || agentCodeSecret.isBlank()
+                ? "paylink-local-dev-only-agent-code-key" : agentCodeSecret;
+        agentCodeValidity = agentCodeValidity == null ? Duration.ofMinutes(10) : agentCodeValidity;
         ZoneId.of(businessZone);
     }
 

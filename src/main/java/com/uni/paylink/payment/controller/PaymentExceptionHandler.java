@@ -1,10 +1,12 @@
 package com.uni.paylink.payment.controller;
 
+import com.uni.paylink.payment.exception.AgentTemporarilyLockedException;
 import com.uni.paylink.payment.exception.BillAlreadyInFlightException;
 import com.uni.paylink.payment.exception.BillNotFoundException;
 import com.uni.paylink.payment.exception.BillerUnavailableException;
 import com.uni.paylink.payment.exception.DuplicateRequestConflictException;
 import com.uni.paylink.payment.exception.InvalidBillRequestException;
+import com.uni.paylink.payment.exception.InvalidConfirmationCodeException;
 import com.uni.paylink.payment.exception.PaymentNotFoundException;
 import com.uni.paylink.payment.exception.ServiceNotAvailableException;
 import com.uni.paylink.web.ApiError;
@@ -19,7 +21,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** Maps Payment Processing errors to HTTP, in the shared {@link ApiError} shape. */
-@RestControllerAdvice(assignableTypes = {PaymentController.class, SupportPaymentController.class})
+@RestControllerAdvice(assignableTypes = {PaymentController.class, AgentPaymentController.class,
+        SupportPaymentController.class})
 public class PaymentExceptionHandler {
 
     @ExceptionHandler(InvalidBillRequestException.class)
@@ -65,5 +68,17 @@ public class PaymentExceptionHandler {
     @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
     public ApiError billerDown(BillerUnavailableException exception) {
         return new ApiError("biller_unavailable", exception.getMessage());
+    }
+
+    @ExceptionHandler(InvalidConfirmationCodeException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ApiError wrongCode(InvalidConfirmationCodeException exception) {
+        return new ApiError("confirmation_code_invalid", exception.getMessage());
+    }
+
+    @ExceptionHandler(AgentTemporarilyLockedException.class)
+    @ResponseStatus(HttpStatus.TOO_MANY_REQUESTS)
+    public ApiError agentLocked(AgentTemporarilyLockedException exception) {
+        return new ApiError("agent_temporarily_locked", exception.getMessage());
     }
 }
