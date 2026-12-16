@@ -115,13 +115,14 @@ two forward promises that constrain us — `ledger_entries.payment_id` "FK added
 |---|---|---|
 | `V1` | wallet | `users`, `wallets`, `ledger_entries`, the append-only trigger, the two per-payment unique indexes |
 | `V2_1` | accounts, wallet | `users.password_hash`; `AUDITOR` added to the user type; SYSTEM user `…0001` and PayLink income wallet `…0002`; `ux_ledger_reference` narrowed from global to `UNIQUE (wallet_id, reference) WHERE entry_type = 'TOP_UP'`; the composite FK `(user_id, user_type) → users (id, user_type)` |
-| `V2_7` | catalog, payment, integration | `billers`, `biller_services`, `biller_fields`; `payments`, `payment_status_history`; `payments.retry_of` self-FK; FKs `customer_id`/`agent_id` → `users`, `wallet_id` → `wallets`, `biller_id`/`service_id` → `billers`/`biller_services`; `ux_payments_one_inflight_bill`; the promised `ledger_entries.payment_id` FK; `processed_callbacks` if the callback review keeps it |
+| `V2_7` | catalog, payment | `billers`, `biller_services`, `biller_fields` (fields belong to a service) and the seed of ElectroCo, AquaCo and TopUpNet; `payments`, `payment_status_history` (append-only); `payments.retry_of` self-FK; FKs `customer_id`/`agent_id` → `users`, `wallet_id` → `wallets`, `biller_id` → `billers`, and `(service_id, biller_id)` → `biller_services` so a service is only paid with its own biller; `ux_payments_one_inflight_bill`. Not here: the `ledger_entries.payment_id` FK (see `V2_11`) and `processed_callbacks` (duplicate callbacks are dropped by the payment's final state, so the table is not needed) |
 | `V2_4` | fees | `fee_rules`, `fee_promotions` and the brief's five seeded services |
 | `V2_5` | fees, accounts | `fee_rule_changes`, `limit_rules`, `limit_rule_changes` and the seeded daily limits (Basic 5,000 / Verified 30,000) |
 | `V2_6` | platform | `audit_log` with its append-only trigger |
 | `V2_8` | fraud | `account_blocks` and the fraud-check state the daily/velocity rules need |
 | `V2_9` | notifications | `notifications` with delivery status, attempts and the next retry instant |
 | `V2_10` | reconciliation | `reconciliation_runs`, `settlement_records`, `reconciliation_diffs` |
+| `V2_11` | wallet, payment | the `ledger_entries.payment_id` FK promised by `V1`, once the wallet's tests hold against real `payments` rows instead of random ids (moved out of `V2_7` on 2026-12-16 so those tests keep passing) |
 | `V3_1` | payment | `refunds` and the promised `refund_id` FK |
 
 A file that creates tables from more than one module is the exception the FK directions force
