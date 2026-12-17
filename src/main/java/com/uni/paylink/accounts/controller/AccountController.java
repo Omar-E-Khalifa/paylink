@@ -1,10 +1,17 @@
 package com.uni.paylink.accounts.controller;
 
+import com.uni.paylink.UserType;
 import com.uni.paylink.accounts.dto.LoginRequest;
+import com.uni.paylink.accounts.dto.LoginResponse;
 import com.uni.paylink.accounts.dto.RegisterRequest;
 import com.uni.paylink.accounts.dto.UserView;
 import com.uni.paylink.accounts.service.AccountService;
+import com.uni.paylink.accounts.service.InvalidCredentialsException;
+import com.uni.paylink.security.JwtProperties;
+import com.uni.paylink.security.JwtService;
+import com.uni.paylink.security.UserRole;
 import com.uni.paylink.web.CurrentUser;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -29,9 +36,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountController {
 
     private final AccountService accounts;
+    private final JwtService jwt;
+    private final JwtProperties jwtProperties;
 
-    public AccountController(AccountService accounts) {
+    public AccountController(AccountService accounts, JwtService jwt, JwtProperties jwtProperties) {
         this.accounts = accounts;
+        this.jwt = jwt;
+        this.jwtProperties = jwtProperties;
     }
 
     @PostMapping("/auth/register")
@@ -43,8 +54,26 @@ public class AccountController {
 
     @PostMapping("/auth/login")
     @SecurityRequirements
-    public UserView login(@Valid @RequestBody LoginRequest request) {
-        return accounts.login(request);
+    @Operation(summary = "Authenticate with email and password and receive a signed Bearer JWT")
+    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
+        UserView user = accounts.login(request);
+        String token = jwt.generateToken(user.id(), toRole(user.userType()));
+        return new LoginResponse(token, "Bearer", jwtProperties.expirationSeconds(), user);
+    }
+
+    private static UserRole toRole(String rawUserType) {
+        if (rawUserType == null) {
+            throw new InvalidCredentialsException();
+        }
+        UserType userType = UserType.valueOf(rawUserType);
+        return switch (userType) {
+            case CUSTOMER -> UserRole.CUSTOMER;
+            case AGENT -> UserRole.AGENT;
+            case SUPPORT -> UserRole.SUPPORT;
+            case ADMIN -> UserRole.ADMIN;
+            case AUDITOR -> UserRole.AUDITOR;
+            case SYSTEM -> throw new InvalidCredentialsException();
+        };
     }
 
     @GetMapping("/accounts/me")
