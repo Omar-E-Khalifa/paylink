@@ -156,7 +156,9 @@ class PaymentPersistenceTest extends DatabaseTest {
 
     @Test
     void insufficientFundsLeavesARejectedRowAndNoHold() {
-        PaymentView rejected = pay("key-" + UUID.randomUUID(), ELECTRICITY, "meterNumber", digits(7), "5000.00");
+        // Above the customer's 1,000 EGP balance but below the 5,000 EGP BASIC daily limit, so the
+        // wallet rejects it for insufficient funds instead of the fraud chain hitting the limit.
+        PaymentView rejected = pay("key-" + UUID.randomUUID(), ELECTRICITY, "meterNumber", digits(7), "2000.00");
 
         assertEquals("REJECTED", rejected.status());
         assertEquals("INSUFFICIENT_FUNDS", rejected.failureCode());
