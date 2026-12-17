@@ -1,7 +1,7 @@
 # Design Pattern Note — Observer (Payment Events & Notifications)
 
 - **Owner:** Member 3 (Notifications & Event Bus)
-- **Location:** `com.uni.paylink` (`EventPublisher`, `PaymentEvent`, `PaymentCompletedEvent`, `PaymentFailedEvent`) and `com.uni.paylink.notification.service` (`SpringEventPublisher`, `PaymentNotificationListener`, `RabbitEventPublisher`, `RabbitPaymentNotificationConsumer`, `NotificationService`)
+- **Location:** `com.uni.paylink` (`EventPublisher`, `PaymentEvent`, `PaymentCompletedEvent`, `PaymentFailedEvent`), `com.uni.paylink.notification.service` (`SpringEventPublisher`, `PaymentNotificationListener`, `NotificationService`) and `com.uni.paylink.notification.messaging` (`RabbitEventPublisher`, `RabbitPaymentEventListener`, `PaymentEventCodec`, `RabbitEventConfiguration`)
 - **Requirements:** `FR-22`, `FR-23`, `HC-05`, `P2-03`, `P2-04`, `ADR-0002`, `ADR-0004`
 
 ---
@@ -63,8 +63,10 @@ We rejected and fixed **two** flaws in the AI's initial suggestion:
    - `EventPublisher#publish(PaymentEvent)`
    - `sealed interface PaymentEvent permits PaymentCompletedEvent, PaymentFailedEvent`
 2. **In-Process Observer (`notification/service`):**
-   - `SpringEventPublisher` (active when `paylink.events.broker.enabled=false`) delegates to `ApplicationEventPublisher`.
-   - `PaymentNotificationListener` observes `PaymentEvent` at `TransactionPhase.AFTER_COMMIT` and calls `NotificationService.handlePaymentEvent(event)`.
-3. **RabbitMQ Broker Evolution (`ADR-0004`):**
-   - `RabbitEventPublisher` (active when `paylink.events.broker.enabled=true` in `docker-compose.yml`) publishes JSON messages to `paylink.payment.events` after commit.
-   - `RabbitPaymentNotificationConsumer` (`@RabbitListener` on `paylink.notifications.payment-events`) invokes the exact same `NotificationService.handlePaymentEvent(event)` with 3x configurable retry and `UNDELIVERED` fallback.
+   - `SpringEventPublisher` (active by default, no broker needed) delegates to Spring's `ApplicationEventPublisher`.
+   - `PaymentNotificationListener` observes `PaymentEvent` at `TransactionPhase.AFTER_COMMIT` and calls `NotificationService.handlePaymentEvent(event)` in `REQUIRES_NEW`.
+3. **RabbitMQ Broker Evolution (`ADR-0004`, active with Spring profile `rabbit`):**
+   - `RabbitEventPublisher` (replaces `SpringEventPublisher` under `@Profile("rabbit")`, the default in `docker-compose.yml`) publishes a persistent JSON envelope (written by `PaymentEventCodec`) to the direct exchange `paylink.payment.events` with routing keys `payment.completed` and `payment.failed`. If RabbitMQ is unreachable it falls back to the idempotent in-process `NotificationService`, so notifications keep working and the payment response is unaffected.
+   - `RabbitEventConfiguration` declares the durable queue `paylink.notifications.payment-events`, bound to both routing keys, with dead-letter exchange `paylink.payment.events.dlx` and queue `paylink.notifications.payment-events.dlq`.
+   - `RabbitPaymentEventListener` (`@RabbitListener` on `paylink.notifications.payment-events`, `default-requeue-rejected=false`) decodes the envelope and invokes the exact same `NotificationService.handlePaymentEvent(event)` with 3x configurable retry and `UNDELIVERED` fallback. Malformed messages are rejected to the DLQ instead of looping.
+   - Reconciliation can bind its own durable queue to the same exchange without changing `PaymentService` or the event contract.
