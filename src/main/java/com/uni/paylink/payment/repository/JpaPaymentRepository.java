@@ -89,6 +89,11 @@ public class JpaPaymentRepository implements PaymentRepository {
     }
 
     @Override
+    public List<Payment> findByStatus(PaymentStatus status) {
+        return rows.findByStatus(status).stream().map(this::withHistory).toList();
+    }
+
+    @Override
     public List<Payment> findByStatusAndSentAtBefore(PaymentStatus status, Instant before) {
         return rows.findByStatusAndSentAtBefore(status, before).stream().map(this::withHistory).toList();
     }

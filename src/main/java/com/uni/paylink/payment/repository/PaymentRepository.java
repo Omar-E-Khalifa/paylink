@@ -34,4 +34,7 @@ public interface PaymentRepository {
 
     /** Velocity (FR-19): every payment attempt the customer started since {@code since} (A-05). */
     long countCreatedSince(UUID customerId, Instant since);
+
+    /** All payments currently in one status, e.g. UNKNOWN for reconciliation (US-25). */
+    List<Payment> findByStatus(PaymentStatus status);
 }

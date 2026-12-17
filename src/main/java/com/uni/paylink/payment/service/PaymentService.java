@@ -574,6 +574,57 @@ public class PaymentService {
                 "Service " + payment.getServiceId() + " of payment " + payment.getReference() + " is not in the catalog"));
     }
 
+    // ---- reconciliation (FR-26, US-25) -----------------------------------------------------
+
+    /**
+     * A payment as reconciliation needs it, looked up by its customer-facing reference. Open to
+     * the reconciliation module through this service port: it never sees the aggregate or table.
+     */
+    public Optional<PaymentView> findForReconciliation(String reference) {
+        return payments.findByReference(reference)
+                .map(payment -> viewForReconciliation(payment));
+    }
+
+    /** Every payment still Unknown for one biller; these wait for the daily settlement file. */
+    public List<PaymentView> unknownPaymentsForBiller(String billerCode) {
+        return payments.findByStatus(PaymentStatus.UNKNOWN).stream()
+                .map(this::viewForReconciliation)
+                .filter(view -> billerCode.equals(view.billerCode()))
+                .toList();
+    }
+
+    /**
+     * The settlement file lists an Unknown payment as received: capture its hold and complete it
+     * (US-25). Any other status is left alone, so a repeated settlement line never captures twice.
+     */
+    public PaymentView reconcileAsReceived(String reference, String billerReference) {
+        Payment payment = load(reference);
+        if (payment.getStatus() != PaymentStatus.UNKNOWN) {
+            return viewForReconciliation(payment);
+        }
+        return viewForReconciliation(settle(reference, BillerOutcome.confirmed(billerReference),
+                TransitionSource.RECONCILIATION, serviceOf(payment)));
+    }
+
+    /**
+     * The settlement file does not list an Unknown payment: mark it Failed and release the hold
+     * (US-25). The biller never received it, so the customer's money returns to the wallet.
+     */
+    public PaymentView reconcileAsNotFound(String reference) {
+        Payment payment = load(reference);
+        if (payment.getStatus() != PaymentStatus.UNKNOWN) {
+            return viewForReconciliation(payment);
+        }
+        return viewForReconciliation(settle(reference,
+                BillerOutcome.refused("SETTLEMENT_NOT_RECEIVED",
+                        "The biller's settlement file did not list this payment"),
+                TransitionSource.RECONCILIATION, serviceOf(payment)));
+    }
+
+    private PaymentView viewForReconciliation(Payment payment) {
+        return view(payment, catalog.findService(payment.getServiceId()).orElse(null));
+    }
+
     // ---- reading (US-15, NFR-08) ----------------------------------------------------------
 
     /** A customer's own payment; someone else's reference reads as not found. */
