@@ -7,9 +7,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.uni.paylink.accounts.service.AccountService;
+import com.uni.paylink.catalog.service.CatalogAdminService;
+import com.uni.paylink.catalog.service.CatalogBrowsingService;
 import com.uni.paylink.fees.service.FeeAdminService;
 import com.uni.paylink.fees.service.FeeService;
 import com.uni.paylink.fees.service.LimitService;
+import com.uni.paylink.fraud.repository.AccountBlockRepository;
 import com.uni.paylink.notification.service.NotificationService;
 import com.uni.paylink.platform.service.AuditService;
 import com.uni.paylink.security.AuthenticatedUser;
@@ -76,6 +79,15 @@ class SecurityFilterChainTest {
 
     @MockitoBean
     private AuditService auditService;
+
+    @MockitoBean
+    private AccountBlockRepository accountBlockRepository;
+
+    @MockitoBean
+    private CatalogAdminService catalogAdminService;
+
+    @MockitoBean
+    private CatalogBrowsingService catalogBrowsingService;
 
     @MockitoBean
     private NotificationService notificationService;
