@@ -7,7 +7,7 @@ One file per significant decision. Each record states the context, the decision,
 | [0001](0001-architecture-style.md) | Architecture style: modular monolith | Accepted | 2026-12-16 |
 | [0002](0002-module-communication.md) | Module communication: sync commands, async side effects | Accepted | 2026-12-16 |
 | [0003](0003-data-ownership.md) | Data ownership: one database, one owner per table | Accepted | 2026-12-16 |
-| 0004 | Event bus evolution for Notifications and Reconciliation | Planned — Sprint 3 | — |
+| [0004](0004-event-bus-rabbitmq.md) | Event bus evolution for Notifications and Reconciliation: RabbitMQ | Accepted | 2026-12-17 |
 
 Statuses are `Proposed`, `Accepted`, `Rejected`, or `Superseded by ADR-NNNN`. ADR-0001 to ADR-0003 were accepted at the Phase 2 Step 0 sync on 2026-12-16.
 
@@ -18,6 +18,8 @@ The revision of 2026-12-10 added `repository` and `exception` as module-internal
 The revision of 2026-12-13 records what Sprint 1 actually built before the records are accepted: identity (`accounts`, owning `users`) is separate from money (`wallet`, owning `wallets`/`ledger_entries`); `controller`, `enums` and `strategy` join the module-private packages; `platform` is the home of `audit_log`; `biller_fields` is restored to the catalog because FR-7/US-07 require it; and the Flyway versions are reserved as `V2_1` … `V2_6` and `V3_1` instead of being confirmed at merge. The updated `ModuleBoundaryTest` lands with the Sprint 1 PR, not this documentation-only PR.
 
 On 2026-12-16 the team accepted ADR-0001 to ADR-0003: the shared kernel at `com.uni.paylink` gains `FraudCheckService` (`Command`/`Decision` records), `EventPublisher`, `PaymentEvent`, `PaymentCompletedEvent` and `PaymentFailedEvent`, all free of module imports; and with `V2_1` and `V2_4`-`V2_6` already merged on `main`, the remaining migrations are fixed as `V2_7` (catalog + payment), `V2_8` (fraud), `V2_9` (notifications) and `V2_10` (reconciliation), with `V2_2`/`V2_3` retired and `reconciliation_diffs` as the reconciliation discrepancy table.
+
+On 2026-12-17 ADR-0004 chose RabbitMQ as the message broker for payment events, activated by the `rabbit` profile in Docker Compose while the default profile keeps in-process delivery with broker-error fallback.
 
 ## Format
 

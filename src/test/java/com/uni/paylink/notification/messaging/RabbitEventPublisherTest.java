@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.uni.paylink.Money;
 import com.uni.paylink.PaymentCompletedEvent;
 import com.uni.paylink.PaymentFailedEvent;
+import com.uni.paylink.notification.service.NotificationService;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -25,7 +26,6 @@ import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
@@ -42,10 +42,10 @@ class RabbitEventPublisherTest {
             "payment-events.dead");
 
     private final RabbitTemplate rabbit = mock(RabbitTemplate.class);
-    private final ApplicationEventPublisher local = mock(ApplicationEventPublisher.class);
+    private final NotificationService notifications = mock(NotificationService.class);
     private final PaymentEventCodec codec = new PaymentEventCodec(JsonMapper.builder().build());
     private final RabbitEventPublisher publisher =
-            new RabbitEventPublisher(rabbit, codec, local, PROPERTIES);
+            new RabbitEventPublisher(rabbit, codec, notifications, PROPERTIES);
 
     @Test
     void publishesCompletedEventAsPersistentJsonMessage() {
@@ -60,7 +60,7 @@ class RabbitEventPublisherTest {
         assertEquals(MessageDeliveryMode.PERSISTENT, message.getMessageProperties().getDeliveryMode());
         assertNotNull(message.getMessageProperties().getMessageId());
         assertEquals(event, codec.decode(message.getBody()));
-        verifyNoInteractions(local);
+        verifyNoInteractions(notifications);
     }
 
     @Test
@@ -72,7 +72,7 @@ class RabbitEventPublisherTest {
         ArgumentCaptor<Message> sent = ArgumentCaptor.forClass(Message.class);
         verify(rabbit).send(eq(PROPERTIES.exchange()), eq(PROPERTIES.failedKey()), sent.capture());
         assertEquals(event, codec.decode(sent.getValue().getBody()));
-        verifyNoInteractions(local);
+        verifyNoInteractions(notifications);
     }
 
     @Test
@@ -102,7 +102,7 @@ class RabbitEventPublisherTest {
                     .forEach(sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
 
             verifyNoInteractions(rabbit);
-            verifyNoInteractions(local);
+            verifyNoInteractions(notifications);
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
@@ -116,7 +116,20 @@ class RabbitEventPublisherTest {
 
         publisher.publish(event);
 
-        verify(local).publishEvent(event);
+        verify(notifications).handlePaymentEvent(event);
+    }
+
+    @Test
+    void fallbackFailureIsContained() {
+        PaymentCompletedEvent event = completed();
+        doThrow(new AmqpException("broker down"))
+                .when(rabbit).send(anyString(), anyString(), any(Message.class));
+        doThrow(new IllegalStateException("database down"))
+                .when(notifications).handlePaymentEvent(event);
+
+        publisher.publish(event);
+
+        verify(notifications).handlePaymentEvent(event);
     }
 
     @Test
