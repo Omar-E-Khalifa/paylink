@@ -67,6 +67,43 @@ public class Payment {
                 this.createdAt));
     }
 
+    private Payment(PaymentSnapshot row, List<PaymentStatusHistory> storedHistory) {
+        this.id = row.id();
+        this.reference = row.reference();
+        this.idempotencyKey = row.idempotencyKey();
+        this.customerId = row.customerId();
+        this.walletId = row.walletId();
+        this.agentId = row.agentId();
+        this.billerId = row.billerId();
+        this.serviceId = row.serviceId();
+        this.accountIdentifier = row.accountIdentifier();
+        this.billAmount = row.billAmount();
+        this.fee = row.fee();
+        this.totalAmount = row.billAmount().add(row.fee());
+        this.createdAt = row.createdAt();
+        this.status = row.status();
+        this.billerReference = row.billerReference();
+        this.failureCode = row.failureCode();
+        this.failureMessage = row.failureMessage();
+        this.sentAt = row.sentAt();
+        this.completedAt = row.completedAt();
+        this.nextRetryAt = row.nextRetryAt();
+        this.retryCount = row.retryCount();
+        this.updatedAt = row.updatedAt();
+        this.version = row.version();
+        this.history.addAll(storedHistory);
+    }
+
+    /**
+     * Rebuilds a stored payment. Used only by the persistence mapping: no rule is re-run, because
+     * the row was valid when it was written and the database constraints still hold for it.
+     */
+    public static Payment restore(PaymentSnapshot row, List<PaymentStatusHistory> storedHistory) {
+        Objects.requireNonNull(row, "row");
+        Objects.requireNonNull(storedHistory, "storedHistory");
+        return new Payment(row, storedHistory);
+    }
+
     public static Payment initiate(String reference, String idempotencyKey, UUID customerId,
                                    UUID walletId, UUID agentId, UUID billerId, UUID serviceId,
                                    String accountIdentifier, Money billAmount, Money fee) {
@@ -136,6 +173,40 @@ public class Payment {
         }
         this.history.add(entry);
         return entry;
+    }
+
+    /**
+     * Applies what the biller said. The current state decides what the outcome means (State
+     * pattern, see {@link PaymentState}); the returned effect tells the caller what to do with the
+     * held money. A finished payment ignores the outcome and records nothing (HC-06).
+     */
+    public OutcomeEffect applyBillerOutcome(BillerOutcome outcome, TransitionSource source) {
+        Objects.requireNonNull(outcome, "outcome");
+        Objects.requireNonNull(source, "source");
+        return PaymentState.of(status).onBillerOutcome(this, outcome, source);
+    }
+
+    /** FAILED to REFUNDED, once the hold has been released (US-13). Refused in any other state. */
+    public PaymentStatusHistory markRefunded(String reason) {
+        return transitionTo(PaymentStatus.REFUNDED, TransitionSource.WALLET, reason);
+    }
+
+    OutcomeEffect complete(BillerOutcome outcome, TransitionSource source) {
+        rememberBillerReference(outcome.billerReference());
+        transitionTo(PaymentStatus.COMPLETED, source, "Confirmed by the biller");
+        return OutcomeEffect.CAPTURE;
+    }
+
+    OutcomeEffect refuse(BillerOutcome outcome, TransitionSource source) {
+        String message = outcome.failureMessage() == null ? outcome.failureCode() : outcome.failureMessage();
+        fail(PaymentStatus.FAILED, source, outcome.failureCode(), message);
+        return OutcomeEffect.RELEASE;
+    }
+
+    void rememberBillerReference(String reference) {
+        if (reference != null && !reference.isBlank()) {
+            this.billerReference = reference;
+        }
     }
 
     /** Sets when the Unknown re-query is due (1, 5 and 15 minutes). Only valid in UNKNOWN. */

@@ -86,6 +86,7 @@ Each arrow is the only direction an import may take, which is what keeps the gra
 | `payment` | `fees` | fee calculation, before the hold |
 | `payment` | `fraud` | allow/deny, before any money moves |
 | `payment` | `integration` | adapter lookup and the biller call; the result comes back as `integration/dto` |
+| `payment` | `catalog` | read-only lookup of a service's biller, amount range and input fields through `BillerCatalog` (added 2026-12-16 with the payment service; ADR-0003 already routes reads through the owner's `service`) |
 | `notification` | whichever module published the event | the event's `dto` — the publisher never imports the listener |
 | `reconciliation` | `payment`, `integration` | query ports; reconciliation reads, it does not write other modules' tables |
 
