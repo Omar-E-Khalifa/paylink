@@ -10,8 +10,10 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -28,10 +30,15 @@ import java.util.regex.Pattern;
  */
 public final class MockServer {
 
+    /** {@code headers} has lower-case names, one value each. */
     public record Request(String method, String path, Map<String, String> query, String body,
-                          List<String> params) {
+                          List<String> params, Map<String, String> headers) {
         public String param(int i) {
             return params.get(i);
+        }
+
+        public String header(String name) {
+            return headers.get(name.toLowerCase(Locale.ROOT));
         }
     }
 
@@ -133,7 +140,8 @@ public final class MockServer {
                     long delay = mode.delayMs() >= 0 ? mode.delayMs() : normalDelayMs.getAsLong();
                     Thread.sleep(delay);
                 }
-                response = route(method, path, query(exchange.getRequestURI().getRawQuery()), body);
+                response = route(method, path, query(exchange.getRequestURI().getRawQuery()), body,
+                        headers(exchange));
             }
         } catch (IllegalArgumentException e) {
             response = Response.json(400, Json.obj("error", "BAD_REQUEST", "message", e.getMessage()));
@@ -160,8 +168,18 @@ public final class MockServer {
         }
     }
 
-    private Response route(String method, String path, Map<String, String> query, String body)
-            throws Exception {
+    private static Map<String, String> headers(HttpExchange exchange) {
+        Map<String, String> headers = new HashMap<>();
+        exchange.getRequestHeaders().forEach((name, values) -> {
+            if (!values.isEmpty()) {
+                headers.put(name.toLowerCase(Locale.ROOT), values.get(0));
+            }
+        });
+        return headers;
+    }
+
+    private Response route(String method, String path, Map<String, String> query, String body,
+                           Map<String, String> headers) throws Exception {
         boolean pathKnown = false;
         for (Route r : routes) {
             Matcher m = r.path().matcher(path);
@@ -176,7 +194,7 @@ public final class MockServer {
             for (int i = 1; i <= m.groupCount(); i++) {
                 params.add(m.group(i));
             }
-            return r.handler().handle(new Request(method, path, query, body, params));
+            return r.handler().handle(new Request(method, path, query, body, params, headers));
         }
         return pathKnown
                 ? Response.json(405, Json.obj("error", "METHOD_NOT_ALLOWED"))

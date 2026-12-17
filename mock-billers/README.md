@@ -8,7 +8,7 @@ Plain Java 17, no libraries. `docker compose up --build` starts them with the re
 
 | Mock | Port | Style | Normal speed |
 |---|---|---|---|
-| ElectroCo v1 | 9001 | REST/JSON, amounts in EGP pounds | 50-300 ms |
+| ElectroCo v1 + v2 | 9001 | REST/JSON; v1 in EGP pounds, v2 in piasters and signed | 50-300 ms |
 | AquaCo | 9002 | SOAP-style XML, one endpoint | 2-4 s |
 | TopUpNet | 9003 | REST/JSON, answers `ACCEPTED`, result comes by callback | callback after 5 s (`CALLBACK_DELAY_MS`) |
 
@@ -28,6 +28,27 @@ and in the matching adapter's mapping class only.
 
 Seed meters: `123456` = 350.00, `111111` = 89.90, `999999` = 1200.00.
 Error codes: `EC_INVALID_METER`, `EC_BILL_ALREADY_PAID`, `EC_PAYMENT_REFUSED`, `EC_SYSTEM_ERROR`.
+
+### ElectroCo API v2 (Phase 2 change request)
+
+ElectroCo announces v2 (brief 2.4): field names change, amounts move to piasters, and every request
+is signed. v1 keeps working beside it on the same bills and payments.
+
+| Call | Request | Answer |
+|---|---|---|
+| Inquiry | `GET /api/v2/bills/{meterId}` | 200 `{"meterId","dueAmountPiasters":35000,"currency":"EGP"}`, or 404 `EC_INVALID_METER` |
+| Pay | `POST /api/v2/payments` `{"clientReference","meterId","amountPiasters":35000}` | 200 `{"paymentStatus":"PAID","receiptId","paidAmountPiasters"}`, or 422 `{"paymentStatus":"FAILED","reasonCode","message"}` |
+| Status | `GET /api/v2/payments/{clientReference}` | 200 with `paymentStatus` PAID/FAILED, or 404 `EC_PAYMENT_NOT_FOUND` |
+
+Renamed fields: `meterNumber` -> `meterId`, `reference` -> `clientReference`, `amountDue` ->
+`dueAmountPiasters`, `amount` -> `amountPiasters`, `status` -> `paymentStatus`, `receiptNumber` ->
+`receiptId`, `errorCode` -> `reasonCode`. Amounts are JSON integers in piasters (350.00 EGP = 35000).
+
+Signing: every v2 request sends `X-EC-Timestamp` (epoch seconds) and `X-EC-Signature`, the lower-case
+hex HMAC-SHA256 of `METHOD + "\n" + path + "\n" + timestamp + "\n" + body` (decoded path without the
+query; empty body for GET), keyed with the shared secret `ELECTROCO_V2_SECRET` (default
+`electroco-v2-dev-secret`). Missing or wrong signature: 401 `EC_BAD_SIGNATURE`. Timestamp more than
+5 minutes off: 401 `EC_STALE_REQUEST`.
 
 ## AquaCo (9002)
 
