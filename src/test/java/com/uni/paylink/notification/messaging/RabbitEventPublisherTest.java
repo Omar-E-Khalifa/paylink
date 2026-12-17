@@ -16,7 +16,6 @@ import com.uni.paylink.PaymentCompletedEvent;
 import com.uni.paylink.PaymentFailedEvent;
 import com.uni.paylink.notification.service.NotificationService;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
