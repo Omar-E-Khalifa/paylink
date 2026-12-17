@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PayLink — Bill Payment &amp; Wallet Console</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    header {
+      max-width: 1080px;
+      margin: 0 auto 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .header-right { display: flex; align-items: center; gap: 10px; }
+    .badge {
+      font-size: 0.85rem;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.authed { border-color: var(--ok); color: var(--ok); }
+    main {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 16px;
+    }
+    .hidden { display: none !important; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 1.05rem; color: var(--accent); }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin: 8px 0 4px; }
+    input, select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b1220;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    .row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    button {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent);
+      color: #082f49;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.88rem;
+    }
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    pre {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      overflow-x: auto;
+      font-size: 0.8rem;
+      max-height: 280px;
+      margin: 0;
+    }
+    .status-ok { color: var(--ok); }
+    .status-err { color: var(--err); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>PayLink Console</h1>
+      <small style="color: var(--muted)">Minimal UI for Auth, Wallet, Bill Payments &amp; Notifications</small>
+    </div>
+    <div class="header-right">
+      <div id="authBadge" class="badge">Not signed in</div>
+      <button id="logoutBtn" class="secondary hidden" onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Signed-out view: Login & Register only -->
+    <div id="guestView" class="grid">
+      <section class="card">
+        <h2>Login</h2>
+        <label>Email</label>
+        <input id="loginEmail" type="email" placeholder="omar@example.com" />
+        <label>Password</label>
+        <input id="loginPassword" type="password" placeholder="password123" />
+        <div class="row">
+          <button onclick="login()">Login (JWT)</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Register</h2>
+        <label>Full Name</label>
+        <input id="regName" placeholder="Omar Khalifa" />
+        <label>Email</label>
+        <input id="regEmail" type="email" placeholder="omar@example.com" />
+        <label>Phone</label>
+        <input id="regPhone" placeholder="+201012345678" />
+        <label>Password</label>
+        <input id="regPassword" type="password" placeholder="password123" />
+        <div class="row">
+          <button onclick="register()">Register</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Signed-in view: Wallet, Bill Payments & Notifications -->
+    <div id="appView" class="grid hidden">
+      <section class="card">
+        <h2>1. Wallet &amp; Top-Up</h2>
+        <label>Top-Up Reference (Idempotency)</label>
+        <input id="topupRef" placeholder="topup-001" />
+        <label>Amount (EGP)</label>
+        <input id="topupAmount" type="number" step="0.01" value="500.00" />
+        <div class="row">
+          <button onclick="topUp()">Top Up</button>
+          <button class="secondary" onclick="getWallet()">My Wallet</button>
+          <button class="secondary" onclick="getTransactions()">Ledger</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>2. Bill Inquiry &amp; Payment</h2>
+        <label>Service (from Catalog)</label>
+        <select id="serviceSelect" onchange="renderServiceFields()"></select>
+        <div id="dynamicFields"></div>
+        <label>Amount (EGP)</label>
+        <input id="billAmount" type="number" step="0.01" value="100.00" />
+        <label>Idempotency Key (Header)</label>
+        <input id="idempotencyKey" placeholder="pay-001" />
+        <div class="row">
+          <button class="secondary" onclick="loadCatalog()">Refresh Catalog</button>
+          <button class="secondary" onclick="inquire()">Inquire</button>
+          <button onclick="payBill()">Pay Bill</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>3. Notifications &amp; Profile</h2>
+        <div class="row">
+          <button onclick="getMe()">My Profile</button>
+          <button onclick="getNotifications()">My Notifications</button>
+          <button class="secondary" onclick="checkHealth()">Health Check</button>
+        </div>
+        <p style="color: var(--muted); font-size: 0.82rem; margin-top: 12px;">
+          Swagger UI is also available at <a href="/swagger-ui.html" style="color: var(--accent)">/swagger-ui.html</a>.
+        </p>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>API Response <span id="respStatus" style="font-size: 0.85rem; margin-left: 8px;"></span></h2>
+      <pre id="output">Ready.</pre>
+    </section>
+  </main>
+
+  <script>
+    let jwtToken = localStorage.getItem("paylink_jwt") || "";
+    let catalogServices = [];
+
+    function syncAuthView() {
+      const badge = document.getElementById("authBadge");
+      const logoutBtn = document.getElementById("logoutBtn");
+      const guestView = document.getElementById("guestView");
+      const appView = document.getElementById("appView");
+      const authed = Boolean(jwtToken);
+
+      badge.textContent = authed ? "JWT Active" : "Not signed in";
+      badge.className = authed ? "badge authed" : "badge";
+      logoutBtn.classList.toggle("hidden", !authed);
+      guestView.classList.toggle("hidden", authed);
+      appView.classList.toggle("hidden", !authed);
+
+      if (authed && catalogServices.length === 0) {
+        loadCatalog(true);
+      }
+    }
+
+    async function api(method, path, body, extraHeaders = {}) {
+      const headers = { "Content-Type": "application/json", ...extraHeaders };
+      if (jwtToken) headers["Authorization"] = "Bearer " + jwtToken;
+      const res = await fetch(path, {
+        method,
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined
+      });
+      const text = await res.text();
+      let parsed = text;
+      try { parsed = JSON.stringify(JSON.parse(text), null, 2); } catch (_) {}
+      const statusEl = document.getElementById("respStatus");
+      statusEl.textContent = `${method} ${path} -> ${res.status}`;
+      statusEl.className = res.ok ? "status-ok" : "status-err";
+      document.getElementById("output").textContent = parsed || "(empty)";
+      return { ok: res.ok, status: res.status, text };
+    }
+
+    async function register() {
+      await api("POST", "/api/auth/register", {
+        fullName: document.getElementById("regName").value,
+        email: document.getElementById("regEmail").value,
+        phone: document.getElementById("regPhone").value,
+        password: document.getElementById("regPassword").value
+      });
+    }
+
+    async function login() {
+      const res = await api("POST", "/api/auth/login", {
+        email: document.getElementById("loginEmail").value,
+        password: document.getElementById("loginPassword").value
+      });
+      if (res.ok) {
+        const data = JSON.parse(res.text);
+        jwtToken = data.accessToken || "";
+        localStorage.setItem("paylink_jwt", jwtToken);
+        syncAuthView();
+      }
+    }
+
+    function logout() {
+      jwtToken = "";
+      catalogServices = [];
+      localStorage.removeItem("paylink_jwt");
+      syncAuthView();
+      document.getElementById("respStatus").textContent = "";
+      document.getElementById("output").textContent = "Signed out.";
+    }
+
+    function topUp() {
+      const ref = document.getElementById("topupRef").value || ("topup-" + Date.now());
+      api("POST", "/api/wallets/me/top-ups", {
+        reference: ref,
+        amount: parseFloat(document.getElementById("topupAmount").value)
+      });
+    }
+
+    function getWallet() { api("GET", "/api/wallets/me"); }
+    function getTransactions() { api("GET", "/api/wallets/me/transactions"); }
+    function getMe() { api("GET", "/api/accounts/me"); }
+    function getNotifications() { api("GET", "/api/notifications/me"); }
+    function checkHealth() { api("GET", "/actuator/health"); }
+
+    async function loadCatalog(silent = false) {
+      const headers = jwtToken ? { "Authorization": "Bearer " + jwtToken } : {};
+      const res = await fetch("/api/catalog/services", { headers });
+      if (!res.ok) {
+        if (!silent) api("GET", "/api/catalog/services");
+        return;
+      }
+      const grouped = await res.json();
+      catalogServices = Object.values(grouped).flat();
+      const select = document.getElementById("serviceSelect");
+      select.innerHTML = "";
+      catalogServices.forEach((svc, idx) => {
+        const opt = document.createElement("option");
+        opt.value = svc.serviceId;
+        opt.textContent = `${svc.billerCode} — ${svc.serviceName} (${svc.serviceCode})`;
+        if (idx === 0) opt.selected = true;
+        select.appendChild(opt);
+      });
+      renderServiceFields();
+      if (!silent) {
+        document.getElementById("respStatus").textContent = "GET /api/catalog/services -> 200";
+        document.getElementById("respStatus").className = "status-ok";
+        document.getElementById("output").textContent = JSON.stringify(grouped, null, 2);
+      }
+    }
+
+    function renderServiceFields() {
+      const serviceId = document.getElementById("serviceSelect").value;
+      const svc = catalogServices.find(s => s.serviceId === serviceId);
+      const container = document.getElementById("dynamicFields");
+      container.innerHTML = "";
+      const fields = (svc && svc.fields && svc.fields.length)
+        ? svc.fields
+        : [{ name: "meterNumber", label: "Account / Meter / Phone", required: true }];
+      fields.forEach(f => {
+        const lbl = document.createElement("label");
+        lbl.textContent = f.label + (f.required ? " *" : "");
+        const inp = document.createElement("input");
+        inp.dataset.fieldName = f.name;
+        inp.placeholder = f.name;
+        container.appendChild(lbl);
+        container.appendChild(inp);
+      });
+    }
+
+    function collectBillPayload() {
+      const serviceId = document.getElementById("serviceSelect").value;
+      const fields = {};
+      document.querySelectorAll("#dynamicFields input").forEach(inp => {
+        if (inp.value) fields[inp.dataset.fieldName] = inp.value;
+      });
+      const amountVal = parseFloat(document.getElementById("billAmount").value);
+      return {
+        serviceId,
+        fields,
+        amount: Number.isNaN(amountVal) ? null : amountVal
+      };
+    }
+
+    function inquire() {
+      api("POST", "/api/payments/inquiry", collectBillPayload());
+    }
+
+    function payBill() {
+      const key = document.getElementById("idempotencyKey").value || ("pay-" + Date.now());
+      api("POST", "/api/payments", collectBillPayload(), { "Idempotency-Key": key });
+    }
+
+    syncAuthView();
+  </script>
+</body>
+</html>

@@ -108,6 +108,12 @@ class SecurityFilterChainTest {
     }
 
     @Test
+    void staticUiIndexHtmlIsPublic() throws Exception {
+        mockMvc.perform(get("/index.html"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void openApiSpecDeclaresGlobalBearerSchemeAndAllowsPublicOperationOverride() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
