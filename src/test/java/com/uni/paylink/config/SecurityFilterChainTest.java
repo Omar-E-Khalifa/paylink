@@ -13,6 +13,7 @@ import com.uni.paylink.fees.service.FeeAdminService;
 import com.uni.paylink.fees.service.FeeService;
 import com.uni.paylink.fees.service.LimitService;
 import com.uni.paylink.fraud.repository.AccountBlockRepository;
+import com.uni.paylink.notification.service.NotificationService;
 import com.uni.paylink.payment.repository.PaymentRepository;
 import com.uni.paylink.payment.service.PaymentService;
 import com.uni.paylink.platform.service.AuditService;
@@ -95,6 +96,9 @@ class SecurityFilterChainTest {
 
     @MockitoBean
     private CatalogBrowsingService catalogBrowsingService;
+
+    @MockitoBean
+    private NotificationService notificationService;
 
     @Test
     void actuatorHealthIsPublicAndReportsUp() throws Exception {
