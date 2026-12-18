@@ -77,3 +77,24 @@ jobs:
         run: docker compose logs app
       - if: always()
         run: docker compose down -v
+
+  deploy:
+    needs: [docker]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy full stack locally
+        run: docker compose up -d --build --wait --wait-timeout 180
+      - name: Verify /actuator/health
+        run: |
+          response=$(curl -fsS http://localhost:8080/actuator/health)
+          echo "Health response: $response"
+          echo "$response" | grep -q '"status":"UP"'
+      - name: Show stack status and logs on failure
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs app
+      - if: always()
+        run: docker compose down -v
