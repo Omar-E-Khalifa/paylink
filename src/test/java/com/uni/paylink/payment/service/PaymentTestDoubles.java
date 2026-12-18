@@ -25,7 +25,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.EnumSet;
@@ -37,6 +36,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -287,10 +287,12 @@ final class PaymentTestDoubles {
         private final BillerCode code;
         private final List<String> journal;
         InquiryResult inquiry;
-        final Deque<BillerResult> payResults = new ArrayDeque<>();
+        final Deque<BillerResult> payResults = new ConcurrentLinkedDeque<>();
         BillerResult statusResult = BillerResult.pending(null);
         RuntimeException statusFailure;
         RuntimeException payFailure;
+        /** How long pay() takes before answering, to play a biller that hangs. */
+        volatile long payDelayMs;
         final AtomicInteger payCalls = new AtomicInteger();
         final AtomicInteger statusCalls = new AtomicInteger();
         BillerPaymentRequest lastPayment;
@@ -312,6 +314,13 @@ final class PaymentTestDoubles {
 
         @Override
         public BillerResult pay(BillerPaymentRequest request) {
+            if (payDelayMs > 0) {
+                try {
+                    Thread.sleep(payDelayMs);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             journal.add("pay " + code);
             payCalls.incrementAndGet();
             lastPayment = request;
