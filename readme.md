@@ -23,6 +23,10 @@ The default Compose profile is `rabbit`: payment events go through RabbitMQ
 consumer and the reconciliation-owned queue/event journal. Set
 `SPRING_PROFILES_ACTIVE=default` to run the same stack with the in-process fallback.
 
+The stack starts the app with the `rabbit` profile, so payment events go through RabbitMQ to the
+notification consumer (management UI: http://localhost:15672, user/password from `.env.example`).
+Set `SPRING_PROFILES_ACTIVE=default` to run the same stack with the in-process event publisher.
+
 ## Stop it
 
 - `docker compose down` stops everything and keeps the database and broker data.

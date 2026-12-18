@@ -76,10 +76,11 @@
 			<version>3.2.1</version>
 		</dependency>
 
-		<!-- Spring AMQP: wired but unused until the broker evolution (ADR-0004). -->
+		<!-- RabbitMQ transport for payment events behind EventPublisher (ADR-0004). The default
+		     profile keeps the in-process publisher; the rabbit profile swaps in the broker. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-amqp</artifactId>
+			<artifactId>spring-boot-starter-rabbitmq</artifactId>
 		</dependency>
 
 		<!-- Authentication and authorization (NFR-08). Uses Spring Security's BOM-managed
