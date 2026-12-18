@@ -1,4 +1,4 @@
-# Local Deployment & Rollback Runbook (`P2-06`)
+﻿# Local Deployment & Rollback Runbook (`P2-06`)
 
 ## Automated CI/CD Pipeline (`.github/workflows/ci.yml`)
 1. **Every push & PR:**
@@ -7,7 +7,7 @@
    - `test`: `./mvnw -B verify` against PostgreSQL 16 (unit, integration, ArchUnit, Flyway validation, and JaCoCo 70% line coverage gate; uploads `jacoco-report` artifact)
    - `docker`: `docker compose up -d --build --wait --wait-timeout 180`
 2. **On `main` push (`deploy` job):**
-   - Deploys the full Docker Compose stack locally (`app`, `db`, and mock billers).
+   - Deploys the full six-container Docker Compose stack locally (`app`, `db`, `rabbitmq`, and the three mock billers).
    - Verifies `GET http://localhost:8080/actuator/health` returns `{"status":"UP"}`.
 
 ---
