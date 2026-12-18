@@ -6,7 +6,10 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -17,7 +20,12 @@ import java.util.concurrent.Executors;
  */
 final class StubBiller implements AutoCloseable {
 
-    record Received(String method, String path, String contentType, String body) {
+    record Received(String method, String path, String contentType, String body, Map<String, String> headers) {
+
+        /** A request header by name, ignoring case; null when it was not sent. */
+        String header(String name) {
+            return headers.get(name.toLowerCase(Locale.ROOT));
+        }
     }
 
     private final HttpServer server;
@@ -59,8 +67,10 @@ final class StubBiller implements AutoCloseable {
 
     private void handle(HttpExchange exchange) throws IOException {
         String requestBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        Map<String, String> headers = new HashMap<>();
+        exchange.getRequestHeaders().forEach((name, values) -> headers.put(name.toLowerCase(Locale.ROOT), values.get(0)));
         received.add(new Received(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
-                exchange.getRequestHeaders().getFirst("Content-Type"), requestBody));
+                exchange.getRequestHeaders().getFirst("Content-Type"), requestBody, headers));
         try {
             Thread.sleep(delayMs);
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
