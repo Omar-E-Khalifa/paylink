@@ -1,6 +1,7 @@
 package com.uni.paylink.integration.service;
 
 import java.net.http.HttpClient;
+import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,8 +18,10 @@ public class IntegrationConfig {
     }
 
     @Bean
-    ElectroCoAdapter electroCoAdapter(HttpClient billerHttpClient, JsonMapper json, BillerProperties p) {
-        return new ElectroCoAdapter(billerHttpClient, json, p.electroco().url(), p.timeout());
+    ElectroCoAdapter electroCoAdapter(HttpClient billerHttpClient, JsonMapper json, BillerProperties p,
+            Clock clock) {
+        return new ElectroCoAdapter(billerHttpClient, json, p.electroco().url(), p.timeout(),
+                p.electroco().secret(), clock);
     }
 
     @Bean

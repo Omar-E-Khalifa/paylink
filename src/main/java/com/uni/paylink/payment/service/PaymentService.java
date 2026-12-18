@@ -400,11 +400,26 @@ public class PaymentService {
         settle(paymentReference, confirmed, TransitionSource.CALLBACK, service);
     }
 
-    /** Applies an outcome in its own transaction, retrying when another writer got there first. */
+    /**
+     * Applies an outcome in its own transaction, retrying when another writer got there first.
+     * The domain event is published after {@code transactions.execute} has completed, so the
+     * payment transaction has returned its connection before a listener opens its own
+     * {@code REQUIRES_NEW} transaction (the AFTER_COMMIT hook would otherwise hold the outer
+     * connection while waiting for a second one and deadlock a small connection pool).
+     */
     private Payment settle(String reference, BillerOutcome outcome, TransitionSource source,
             BillerServiceView service) {
-        return withRetries(reference, outcome.kind().name(),
-                () -> transactions.execute(status -> applyOutcome(reference, outcome, source, service)));
+        return withRetries(reference, outcome.kind().name(), () -> {
+            SettledPayment settled = transactions.execute(
+                    status -> applyOutcome(reference, outcome, source, service));
+            if (settled.event() != null) {
+                publish(settled.event());
+            }
+            return settled.payment();
+        });
+    }
+
+    private record SettledPayment(Payment payment, PaymentEvent event) {
     }
 
     /** Optimistic locking: another writer moved the payment first, so read it again and retry. */
@@ -421,7 +436,7 @@ public class PaymentService {
         }
     }
 
-    private Payment applyOutcome(String reference, BillerOutcome outcome, TransitionSource source,
+    private SettledPayment applyOutcome(String reference, BillerOutcome outcome, TransitionSource source,
             BillerServiceView service) {
         Payment payment = payments.findByReference(reference)
                 .orElseThrow(() -> new PaymentNotFoundException(reference));
@@ -431,11 +446,11 @@ public class PaymentService {
             case IGNORED -> {
                 LOG.info("{} for {} ignored: the payment is already {}", outcome.kind(), reference,
                         payment.getStatus());
-                return payment;
+                return new SettledPayment(payment, null);
             }
             case WAIT -> {
                 if (Objects.equals(referenceBefore, payment.getBillerReference())) {
-                    return payment;
+                    return new SettledPayment(payment, null);
                 }
             }
             case CAPTURE -> wallets.capture(payment.getId(), settlementOf(payment), WalletService.SYSTEM_ACTOR_ID);
@@ -447,16 +462,17 @@ public class PaymentService {
             default -> throw new IllegalStateException("Unhandled effect " + effect);
         }
         Payment saved = payments.save(payment);
+        PaymentEvent event = null;
         if (effect == OutcomeEffect.CAPTURE) {
-            publish(new PaymentCompletedEvent(saved.getId(), saved.getReference(), saved.getCustomerId(),
+            event = new PaymentCompletedEvent(saved.getId(), saved.getReference(), saved.getCustomerId(),
                     saved.getAgentId(), service.billerCode(), service.serviceCode(), saved.getBillAmount(),
-                    saved.getFee(), saved.getTotalAmount(), saved.getCompletedAt()));
+                    saved.getFee(), saved.getTotalAmount(), saved.getCompletedAt());
         } else if (effect == OutcomeEffect.RELEASE) {
-            publish(new PaymentFailedEvent(saved.getId(), saved.getReference(), saved.getCustomerId(),
+            event = new PaymentFailedEvent(saved.getId(), saved.getReference(), saved.getCustomerId(),
                     service.billerCode(), saved.getFailureCode(), saved.getFailureMessage(),
-                    saved.getBillAmount(), Instant.now(clock)));
+                    saved.getBillAmount(), Instant.now(clock));
         }
-        return saved;
+        return new SettledPayment(saved, event);
     }
 
     private CaptureSettlement settlementOf(Payment payment) {
