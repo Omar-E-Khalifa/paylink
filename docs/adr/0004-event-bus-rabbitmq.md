@@ -39,9 +39,12 @@ implementation (`RabbitEventPublisher`) behind the Spring profile `rabbit`.
   payment response is unaffected. This is a best-effort fallback, not a guarantee against a
   crash between commit and publish (see Consequences).
 - **Topology:** A durable direct exchange `paylink.payment.events` routes `payment.completed`
-  and `payment.failed` to the durable queue `paylink.notifications.payment-events`. The queue
+  and `payment.failed` to the durable queue `paylink.notifications.payment-events`. That queue
   has a dead-letter exchange (`paylink.payment.events.dlx`) and dead-letter queue
-  (`paylink.notifications.payment-events.dlq`). Rejected messages are not requeued.
+  (`paylink.notifications.payment-events.dlq`); rejected messages are not requeued.
+  Reconciliation owns a separate durable queue `paylink.reconciliation.payment-events` bound to
+  the same exchange with its own DLX/DLQ, codec and listener (PR #23, `V2_11`), so a competing
+  consumer can never steal notification events.
 - **Message format:** A small JSON envelope written and read by `PaymentEventCodec` carries the
   explicit event type (`PAYMENT_COMPLETED` or `PAYMENT_FAILED`) plus the event payload. The
   consumer does not rely on Java class names or broker type headers. Messages are persistent and
@@ -56,8 +59,8 @@ implementation (`RabbitEventPublisher`) behind the Spring profile `rabbit`.
   health check, credentials and the profile switch. The classic `spring-boot-starter-rabbitmq`
   starter supplies Spring AMQP 4.2 (`RabbitTemplate`, `@RabbitListener`) for RabbitMQ.
 
-Reconciliation will use the same exchange with its own queue when its consumer is added, so it
-can react to payment outcomes without Payments knowing about it.
+Reconciliation consumes the same exchange through its own durable queue and listener, so it
+reacts to payment outcomes without Payments knowing about it.
 
 ## Options considered
 
@@ -82,7 +85,7 @@ design. The cost is one more broker to operate and a weaker replay story than Ka
   `docker compose up` demonstrates the broker path.
 - Durable queues, persistent messages and a dead-letter queue make failures visible instead of
   silently dropping messages or requeueing them forever.
-- Reconciliation can later bind a queue to the same exchange without changing the publisher.
+- Reconciliation binds its own queue to the same exchange without changing the publisher.
 
 **Negative**
 
@@ -110,7 +113,5 @@ design. The cost is one more broker to operate and a weaker replay story than Ka
 
 - Add a transactional outbox and publisher confirms if losing an event on process crash
   becomes unacceptable.
-- Add a dedicated reconciliation queue binding to `paylink.payment.events` when the `V2_10`
-  reconciliation consumer is implemented.
 - Consider a retry/dead-letter redrive policy for operating the DLQ; for now support inspects
   the DLQ in the RabbitMQ management UI.
