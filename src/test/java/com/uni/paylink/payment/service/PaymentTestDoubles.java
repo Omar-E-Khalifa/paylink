@@ -140,6 +140,14 @@ final class PaymentTestDoubles {
         }
 
         @Override
+        public List<Payment> findByStatus(PaymentStatus status) {
+            return rows.values().stream()
+                    .filter(p -> p.getStatus() == status)
+                    .map(p -> copy(p, p.getVersion()))
+                    .toList();
+        }
+
+        @Override
         public List<Payment> findByStatusAndSentAtBefore(PaymentStatus status, Instant before) {
             return rows.values().stream()
                     .filter(p -> p.getStatus() == status && p.getSentAt() != null

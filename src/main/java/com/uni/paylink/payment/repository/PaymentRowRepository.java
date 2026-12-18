@@ -21,6 +21,8 @@ public interface PaymentRowRepository extends JpaRepository<PaymentJpaEntity, UU
 
     List<PaymentJpaEntity> findByStatusAndNextRetryAtBefore(PaymentStatus status, Instant now);
 
+    List<PaymentJpaEntity> findByStatus(PaymentStatus status);
+
     List<PaymentJpaEntity> findByStatusAndSentAtBefore(PaymentStatus status, Instant before);
 
     @Query("select sum(p.totalAmount) from PaymentJpaEntity p"

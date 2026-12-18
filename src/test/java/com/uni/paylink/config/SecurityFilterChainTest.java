@@ -17,6 +17,8 @@ import com.uni.paylink.notification.service.NotificationService;
 import com.uni.paylink.payment.repository.PaymentRepository;
 import com.uni.paylink.payment.service.PaymentService;
 import com.uni.paylink.platform.service.AuditService;
+import com.uni.paylink.reconciliation.service.ReconciliationEventService;
+import com.uni.paylink.reconciliation.service.ReconciliationService;
 import com.uni.paylink.security.AuthenticatedUser;
 import com.uni.paylink.security.JwtService;
 import com.uni.paylink.security.UserRole;
@@ -99,6 +101,12 @@ class SecurityFilterChainTest {
 
     @MockitoBean
     private NotificationService notificationService;
+
+    @MockitoBean
+    private ReconciliationService reconciliationService;
+
+    @MockitoBean
+    private ReconciliationEventService reconciliationEventService;
 
     @Test
     void actuatorHealthIsPublicAndReportsUp() throws Exception {
