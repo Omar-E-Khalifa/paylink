@@ -13,8 +13,14 @@ services:
       BILLERS_AQUACO_URL: http://aquaco-mock:9002
       BILLERS_TOPUPNET_URL: http://topupnet-mock:9003
       BILLERS_TOPUPNET_CALLBACK_URL: http://app:8080/api/integration/callbacks/topupnet
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-rabbit}
+      SPRING_RABBITMQ_HOST: ${RABBITMQ_HOST:-rabbitmq}
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-paylink}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-paylink_dev}
     depends_on:
       db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     healthcheck:
       # Needs curl in the runtime image (see Dockerfile). Compose --wait and CI rely on this.
@@ -23,6 +29,22 @@ services:
       timeout: 5s
       retries: 12
       start_period: 40s
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-paylink}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-paylink_dev}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   db:
     image: postgres:16
@@ -61,3 +83,4 @@ services:
 
 volumes:
   pg-data:
+  rabbitmq-data:
